@@ -42,6 +42,8 @@ a{color:var(--pine)}
 .ic svg{width:20px;height:20px}
 .send{background:var(--apricot);color:var(--char)}
 .send:hover{background:#F2933B}
+.stop{color:var(--muted)}
+.stop[hidden]{display:none}
 .send:disabled{background:#DFE5DC;color:#6C776F;cursor:not-allowed}
 .attached{display:flex;flex-wrap:wrap;gap:6px}
 .attached:empty{display:none}

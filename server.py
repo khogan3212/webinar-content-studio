@@ -13,6 +13,8 @@ The key stays in this process. It listens on 127.0.0.1 only and refuses requests
 import argparse
 import json
 import sys
+import traceback
+from contextlib import closing
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +26,7 @@ MAX_BODY = 40 * 1024 * 1024
 # Copy, design and critique ask for "complex"; routing and small edits ask for "default".
 EFFORT = {"default": "medium", "complex": "high"}
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+NO_KEY = "no Claude credentials found. Run `ant auth login` or set ANTHROPIC_API_KEY, then restart server.py"
 LIVE_OFF, LIVE_ON = 'name="studio-live" content="0"', 'name="studio-live" content="1"'
 
 
@@ -90,6 +93,8 @@ def explain(err):
         return {"code": "rate_limited", "message": "too many requests"}
     if isinstance(err, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
         return {"code": "auth", "message": "the API didn't accept these credentials"}
+    if isinstance(err, TypeError) and "authentication" in str(err):  # The SDK found no key when it built the request.
+        return {"code": "auth", "message": NO_KEY}
     if isinstance(err, anthropic.RequestTooLargeError):
         return {"code": "prompt_too_large", "message": "the request is too large"}
     if isinstance(err, anthropic.APIConnectionError):
@@ -149,13 +154,17 @@ class Handler(SimpleHTTPRequestHandler):
                 body = json.loads(raw)
             except ValueError:
                 raise ValueError("the request isn't valid JSON") from None
-            for line in answer(self.client, body):
-                self.send(line)
+            # Closing the generator closes the request to the API, so a stopped answer isn't written to the end.
+            with closing(answer(self.client, body)) as lines:
+                for line in lines:
+                    self.send(line)
         except (BrokenPipeError, ConnectionResetError):
-            pass  # The person pressed Stop or closed the page.
+            pass  # Stop was pressed or the page was closed. That shows up here when the next words are sent.
         except Exception as err:  # noqa: BLE001 - every failure has to reach the page as a line it can read
             told = explain(err)
             print(f"{told['code']}: {type(err).__name__}", file=sys.stderr)
+            if told["code"] == "server_error":
+                traceback.print_exc()
             try:
                 self.send({"error": told})
             except OSError:

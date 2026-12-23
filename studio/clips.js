@@ -2187,7 +2187,9 @@ ${words.map((x, i) => i + " " + x.w).join("\n")}`,
     const note = (phase, sec, total) => {
       try {
         opts.onProgress && opts.onProgress({ phase, sec, total });
-      } catch {}
+      } catch (e) {
+        console.warn("Couldn't show the recording's progress:", e);
+      }
     };
     note("loading", 0, 0);
     const { video, made } = await loadVideo(opts.video);
@@ -2251,13 +2253,17 @@ ${words.map((x, i) => i + " " + x.w).join("\n")}`,
         }
         try {
           srcN.disconnect();
-        } catch {}
+        } catch {
+          // It wasn't connected yet.
+        }
         audio = ac.createMediaStreamDestination();
         gain = ac.createGain();
         srcN.connect(gain);
         gain.connect(audio);
         audioOk = true;
-      } catch {}
+      } catch (e) {
+        console.warn("Recording without sound:", e); // The caller says so too, from withAudio on the result.
+      }
       const type = [
         "video/mp4;codecs=avc1,mp4a.40.2",
         "video/mp4;codecs=avc1",
@@ -2357,7 +2363,9 @@ ${words.map((x, i) => i + " " + x.w).join("\n")}`,
           outs.forEach((q) => {
             try {
               q.rec.stop();
-            } catch {}
+            } catch {
+              // This one had already stopped.
+            }
           });
           video.pause();
           throw new Error("Recording stopped.");
@@ -2407,9 +2415,7 @@ ${words.map((x, i) => i + " " + x.w).join("\n")}`,
       note("done", Math.round(total), Math.round(total));
       return multi ? res : res[fmts[0]];
     } finally {
-      try {
-        video.pause();
-      } catch {}
+      video.pause();
       if (made && /^blob:/.test(video.src) && !(typeof opts.video === "string")) URL.revokeObjectURL(video.src);
     }
   }

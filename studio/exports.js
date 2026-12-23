@@ -94,6 +94,8 @@ async function play(job, it, cv, record) {
   cv.height = H;
   const x = cv.getContext("2d");
   let rec = null,
+    broke = "",
+    silent = false,
     chunks = [],
     type = REC_TYPE(),
     video = null,
@@ -127,7 +129,9 @@ async function play(job, it, cv, record) {
           dest = ac.createMediaStreamDestination();
         src.connect(dest);
         dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
-      } catch {}
+      } catch {
+        silent = true;
+      }
     }
     rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.min(16e6, W * H * 7) });
     rec.ondataavailable = (e) => {
@@ -159,13 +163,16 @@ async function play(job, it, cv, record) {
       started = true;
       try {
         await video.play();
-      } catch {}
+      } catch {
+        if (!me.stop) broke = "the speaker video wouldn't play";
+        break;
+      }
     }
     if (video && started && video.currentTime >= (job.req.clipIn || 0) + T.dur) video.pause();
     try {
       await draw1(Math.min(t, total));
     } catch (e) {
-      toast("Playback stopped: " + String(e.message || e).slice(0, 100));
+      broke = String(e.message || e).slice(0, 100);
       break;
     }
     if (t >= total) break;
@@ -180,9 +187,16 @@ async function play(job, it, cv, record) {
     rec.stop();
     await stopped;
     if (playing === me) playing = null;
+    // Half a recording looks like a finished file, so only a full one is handed over.
+    if (me.stop || broke) {
+      toast(`The recording stopped early${broke ? ` (${broke})` : ""}, so no video was saved. Record it again when you're ready.`);
+      return null;
+    }
+    if (silent) toast("The browser blocked the sound, so this video is silent.");
     return new Blob(chunks, { type: type.split(";")[0] });
   }
   if (playing === me) playing = null;
+  if (broke) toast(`Playback stopped: ${broke}`);
   return null;
 }
 
@@ -408,51 +422,64 @@ function docHtml(job) {
     : "";
 }
 
+// Everything a piece has, in one zip. Whatever couldn't go in is named in its README.txt and on the page.
 async function downloadAll(job) {
-  const files = [{ name: "copy.md", data: job.copy }];
-  if (job.fmt === "deck" && !chartsLeft(job))
-    try {
-      const d = await deckFor(job);
-      files.push({ name: `${slug(job.title)}.pptx`, data: new Uint8Array(await d.arrayBuffer()) });
-    } catch {}
-  for (const g of Object.keys(job.groups))
-    for (const it of itemsOf(job, g)) {
-      const b = await blobOf(job, key(it));
-      if (b)
-        files.push({
-          name: `${fileBase(job, it)}.png`,
-          data: new Uint8Array(await b.arrayBuffer()),
-        });
-    }
-  for (const g of Object.keys(job.groups))
-    if (job.groups[g].prog)
-      for (const it of itemsOf(job, g)) {
-        const b = await exportSvg(job, it, true);
-        if (b)
-          files.push({
-            name: `vector/${fileBase(job, it)}.svg`,
-            data: await b.text(),
-          });
+  const files = [{ name: "copy.md", data: job.copy }],
+    kind = FMT[job.fmt].kind,
+    missing = [],
+    bytes = async (b) => new Uint8Array(await b.arrayBuffer()),
+    // Adds what `make` returns, or notes what's missing and why.
+    put = async (name, what, make) => {
+      try {
+        const b = await make();
+        if (!b) throw new Error("it couldn't be made");
+        files.push({ name, data: typeof b === "string" ? b : await bytes(b) });
+      } catch (e) {
+        missing.push(`${what}: ${String(e?.message || sampleErr(e)).slice(0, 160)}`);
       }
-  if (job.doc) {
-    const pdf = await docFile(job, "pdf"),
-      png = await docFile(job, "png");
-    if (pdf) files.push({ name: `${job.doc.fname}.pdf`, data: new Uint8Array(await pdf.arrayBuffer()) });
-    if (png) files.push({ name: `${job.doc.fname}.png`, data: new Uint8Array(await png.arrayBuffer()) });
+    };
+  if (job.fmt === "deck") {
+    const deck = (await deckReady(job)) ? { file: await deckFor(job) } : await deckMake(job);
+    if (deck.wait) return;
+    await put(`${slug(job.title)}.pptx`, "The PowerPoint file", () => {
+      if (deck.file) return deck.file;
+      throw new Error(deck.why);
+    });
   }
-  files.push({
-    name: "README.txt",
-    data: `${job.title}\n\nvector/  Editable SVGs: live text, vector shapes, line work and clipping. Photos are embedded images.\n*.png    Final renders.\n${FMT[job.fmt].kind === "ad" ? "html5/   HTML5 ad zips with clickTag and a backup image.\n" : ""}copy.md  The copy.\n\nMade in the Webinar Studio.`,
-  });
-  if (FMT[job.fmt].kind === "ad")
+  const items = Object.keys(job.groups).flatMap((g) => itemsOf(job, g));
+  for (const it of items) await put(`${fileBase(job, it)}.png`, `PNG, ${it.label}`, () => blobOf(job, key(it)));
+  for (const it of items)
+    if (job.groups[it.g].prog)
+      await put(`vector/${fileBase(job, it)}.svg`, `SVG, ${it.label}`, async () => {
+        const b = await exportSvg(job, it, true);
+        if (!b) throw new Error("this design uses canvas features the SVG writer can't copy");
+        return b.text();
+      });
+  if (job.doc) {
+    await put(`${job.doc.fname}.pdf`, "The PDF", () => docFile(job, "pdf"));
+    if (job.doc.png || job.docBlobs?.png) await put(`${job.doc.fname}.png`, "The PNG", () => docFile(job, "png"));
+  } else if (docKind(job) && job.fmt !== "deck") missing.push("The PDF: it hasn't been built yet. Build it, then download again");
+  if (kind === "ad")
     for (const g of Object.keys(job.groups))
       if (job.groups[g].prog)
         for (const z of job.groups[g].sizes)
-          files.push({
-            name: `html5/${slug(job.title)}-${z}.zip`,
-            data: new Uint8Array(await (await html5Zip(job, g, z)).arrayBuffer()),
-          });
+          await put(`html5/${slug(job.title)}-${z}.zip`, `HTML5 ad, ${z}`, () => html5Zip(job, g, z));
+  if (kind === "video")
+    missing.push("The video: it records in real time, so it downloads on its own. Use MP4 video, in the \u22ef menu under the video");
+  if (kind === "clip")
+    missing.push("The video: it records in real time, so it downloads on its own. Use Make the branded post, under the clip");
+  const lines = [
+    "vector/  Editable SVGs: live text, vector shapes, line work and clipping. Photos are embedded images.",
+    "*.png    Final renders.",
+    kind === "ad" ? "html5/   HTML5 ad zips with clickTag and a backup image." : "",
+    job.fmt === "deck" ? "*.pptx   The slides, editable in PowerPoint." : "",
+    "copy.md  The copy.",
+  ].filter(Boolean);
+  if (missing.length) lines.push("", "NOT IN THIS DOWNLOAD", ...missing.map((x) => `- ${x}.`));
+  files.push({ name: "README.txt", data: `${job.title}\n\n${lines.join("\n")}\n\nMade in the Webinar Studio.` });
   await save(`${slug(job.title)}.zip`, makeZip(files));
+  if (missing.length)
+    say("ai", `Your download is missing ${missing.length === 1 ? "one thing" : `${missing.length} things`}. ${missing.join(". ")}.`, job);
 }
 
 async function docExport(job) {

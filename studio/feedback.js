@@ -58,7 +58,11 @@ async function changeMade(what, before, after, note, images) {
 # THE FEEDBACK
 ${String(note).slice(0, 2000)}
 
-${images ? "# BEFORE AND AFTER\nThe first attached image is before the edit, the second is after it. Look closely at what the feedback names." : `# BEFORE\n${String(before).slice(0, 12000)}\n\n# AFTER\n${String(after).slice(0, 12000)}`}
+${
+  images
+    ? "# BEFORE AND AFTER\nThe first attached image is before the edit, the second is after it. Look closely at what the feedback names."
+    : `# BEFORE\n${String(before).slice(0, 12000)}\n\n# AFTER\n${String(after).slice(0, 12000)}`
+}
 
 Judge only what the feedback asks for, not anything else about it. Answer with one \`\`\`json block: {"made":true or false,"missed":["each requested change that isn't made, short"]}`,
     { tier: "default", task: "made", ...(images ? { images } : {}) },
@@ -140,7 +144,15 @@ It is a text document and never has images, charts or VISUAL lines. Leave design
           docKind(job)
             ? `
 # THE FINISHED ${Docs.KINDS[docKind(job)].label.toUpperCase()}
-The studio lays the copy out as the finished ${Docs.KINDS[docKind(job)].label} (${job.fmt === "deck" ? "an editable PowerPoint file with a picture on each slide and the speaker notes; never promise a PDF of it" : "a PDF and page images"}) and rebuilds it after every change. Its look follows the design standard and is fixed; the words, order, sections and VISUAL lines change through "copy".${f.noVisual ? " This piece has no separate image, so leave design.change false." : ""}
+The studio lays the copy out as the finished ${Docs.KINDS[docKind(job)].label} (${
+  job.fmt === "deck"
+    ? "an editable PowerPoint file with a picture on each slide and the speaker notes; never promise a PDF of it"
+    : "a PDF and page images"
+}) and rebuilds it after every change. Its look follows the design standard and is fixed; the words, order, sections and VISUAL lines change through "copy".${
+  f.noVisual
+    ? " This piece has no separate image, so leave design.change false."
+    : ""
+}
 `
             : ""
         }${
@@ -170,7 +182,11 @@ For a smaller change to the branded post's look, return "clipLook" with only wha
                 .join(
                   ", ",
                 )}), "card" (true: the speaker in a rounded card; false: edge to edge) and "flip" (true: in 16:9 the words sit on the right). The post is ${JSON.stringify(lookOf(job))} now; everything you leave out stays as it is.
-${wholeOf(job) || !Object.values(job.groups).some((G) => G.code) ? `The branded post is a fixed template: its background, card, side, layout, speaker and cover can change, nothing else. If they ask for something else (moving the caption or the title, other type sizes), make whatever of those options gets closest, and say plainly in "reply" what you changed and what the template can't do. Never say you made a change you didn't.` : `The clip also has its own designed version (the design groups above). A design note about it (the caption, the title, where things sit) goes in design.instructions with design.change true: that edits the current design and keeps everything else as it was.`}
+${
+  wholeOf(job) || !Object.values(job.groups).some((G) => G.code)
+    ? `The branded post is a fixed template: its background, card, side, layout, speaker and cover can change, nothing else. If they ask for something else (moving the caption or the title, other type sizes), make whatever of those options gets closest, and say plainly in "reply" what you changed and what the template can't do. Never say you made a change you didn't.`
+    : `The clip also has its own designed version (the design groups above). A design note about it (the caption, the title, where things sit) goes in design.instructions with design.change true: that edits the current design and keeps everything else as it was.`
+}
 `
             : ""
         }
@@ -185,7 +201,11 @@ Answer with one \`\`\`json block:
  "clipLook":{"ground":"","card":null,"flip":null} for a clip: only what changes, or {},
  "webinar":"yes" only if they now ask for this piece to mention or promote the webinar, "no" if they ask to take it out, else "",
  "approved":true or false (only for a piece waiting for copy approval),
- "sizes":{"add":["WxH sizes they asked to add${f.key === "static" ? " (display banner sizes only: an image for LinkedIn, Instagram, Meta or X is a social post, so offer to make one instead)" : f.group === "Social" ? " (social sizes only: display banners are a static ad set, so offer to make one instead)" : ""}"],"remove":["WxH sizes they asked to drop"]},
+ "sizes":{"add":["WxH sizes they asked to add${
+   f.key === "static"
+     ? " (display banner sizes only: an image for LinkedIn, Instagram, Meta or X is a social post, so offer to make one instead)"
+     : f.group === "Social" ? " (social sizes only: display banners are a static ad set, so offer to make one instead)" : ""
+ }"],"remove":["WxH sizes they asked to drop"]},
  "lesson":{"text":"the lasting rule this feedback teaches for FUTURE pieces, written as a short instruction a designer or writer can follow (e.g. 'Carousel slides each get their own image and a clear next cue'), or \"\" when it's a one-off edit about this piece's particular words, facts or a single element's position","scope":"format (this format only) or all (every format)","replaces":"the id of a lesson above that this refines or contradicts, or \"\""}}
 Only write a lesson when the feedback reveals a preference or standard the team would want every time; never one already covered by a lesson above.
 Photo library:
@@ -218,7 +238,18 @@ ${photoList()}`,
     }
     const isVid = f.kind === "clip" || f.kind === "video",
       vid0 = isVid ? vidSig(job) : null;
-    say("ai", String(v.reply || "On it."), job);
+    const bare = leavesNoSize(job, v.sizes);
+    if (bare) {
+      v.sizes = {};
+      v.reply = "";
+    }
+    if (!bare) say("ai", String(v.reply || "On it."), job);
+    else
+      say(
+        "ai",
+        "I kept the sizes as they are: that would remove every one, and a piece needs at least one. Add the size you want first, or delete the piece from the Library.",
+        job,
+      );
     done(s, "done", "Planned the change");
     paint();
     learn(job, f, v.lesson, text);
@@ -279,7 +310,9 @@ ${photoList()}`,
           job,
           f,
           text,
-          `These finds don't match the current copy exactly, so they weren't applied:\n${r.miss.map((x) => "- " + JSON.stringify(x.find)).join("\n")}\nGive every edit again with finds copied character for character from the copy below.`,
+          `These finds don't match the current copy exactly, so they weren't applied:\n${
+            r.miss.map((x) => "- " + JSON.stringify(x.find)).join("\n")
+          }\nGive every edit again with finds copied character for character from the copy below.`,
         );
         if (more.length) r = applyEdits(job.copy, more);
       }
@@ -355,7 +388,7 @@ ${photoList()}`,
     if ((copyFirst(f) || LIFTS.has(f.key)) && !v.copy && v.words && typeof v.words === "object") {
       const swap = (was, n) => {
           if (typeof n === "string" && typeof was === "string" && wordKey(n) && wordKey(was) && n !== was)
-            v.copy = String(v.copy || job.copy).replaceAll(was, n);
+            v.copy = swapWords(v.copy || job.copy, was, n, was).text;
         },
         b = job.brief;
       for (const k of ["headline", "sub", "eyebrow", "cta"]) swap(b[k], v.words[k]);
@@ -387,7 +420,7 @@ ${photoList()}`,
       newCopy = !!v.copy && String(v.copy).trim().length > 20;
     if (newCopy && wordy) job.wordsSig = docSig(job);
     if (waiting && v.design?.instructions)
-      job.brief.art = [job.brief.art, "The team asked: " + String(v.design.instructions).slice(0, 600)].filter(Boolean).join(" ");
+      job.brief.art = [job.brief.art, "They asked: " + String(v.design.instructions).slice(0, 600)].filter(Boolean).join(" ");
     if (v.words && typeof v.words === "object") {
       Object.assign(job.brief, v.words);
       if ("photo" in v.words && !(Number.isInteger(v.words.photo) && allPhotos()[v.words.photo])) job.brief.photo = null;
@@ -397,7 +430,10 @@ ${photoList()}`,
     if ((newCopy || v.design?.change) && !wordy && !waiting)
       try {
         synced = await syncWords(job);
-      } catch {}
+      } catch (e) {
+        if (e?.code === "cancelled") throw e;
+        say("ai", `The copy is updated, but its new words aren't on the ${pieceNoun(job)} yet. ${sampleErr(e)}`, job);
+      }
 
     const d = v.design || {},
       failed = [],
@@ -432,7 +468,9 @@ ${photoList()}`,
             shot = await shotOf(job, g);
           try {
             const mkAsk = (ins) =>
-              `${designPrompt(f, job.req, J, g, null, true).replace(/# MAKE IT NEW[\s\S]*?(?=# HOW YOU DRAW)/, "")}\n\n# THE CURRENT PROGRAM (attached: its render)\n\`\`\`js\n${G.code}\n\`\`\`\n\n# CHANGE REQUESTED BY THE TEAM\n${ins}\nTheir words: "${text.trim()}"\nKeep everything they didn't ask to change. Make the change fully: if they ask for different imagery per slide, every slide gets it.\n\n# ANSWER AS A PATCH\nDon't repeat the whole program. Answer with one \`\`\`js block holding only the top-level functions and consts you change or add, each one complete from its first line (\`function name(\` or \`const NAME =\` at the start of the line) to its end. Anything you leave out stays as it is. Start the block with an updated // CONCEPT: line if the idea changed.`;
+              `${
+                designPrompt(f, job.req, J, g, null, true).replace(/# MAKE IT NEW[\s\S]*?(?=# HOW YOU DRAW)/, "")
+              }\n\n# THE CURRENT PROGRAM (attached: its render)\n\`\`\`js\n${G.code}\n\`\`\`\n\n# CHANGE REQUESTED BY THE TEAM\n${ins}\nTheir words: "${text.trim()}"\nKeep everything they didn't ask to change. Make the change fully: if they ask for different imagery per slide, every slide gets it.\n\n# ANSWER AS A PATCH\nDon't repeat the whole program. Answer with one \`\`\`js block holding only the top-level functions and consts you change or add, each one complete from its first line (\`function name(\` or \`const NAME =\` at the start of the line) to its end. Anything you leave out stays as it is. Start the block with an updated // CONCEPT: line if the idea changed.`;
             let code = null,
               firstErr = null,
               label = `${wordsOnly ? "Putting the new words on" : "Revising"} ${(GROUPS[g] || g).toLowerCase()}`,
@@ -651,8 +689,8 @@ ${photoList()}`,
       say(
         "ai",
         f.kind === "clip"
-          ? "That didn't change the video. From the Claude bar a branded post can change its background color, the card, which side the speaker is on, the layout, and any design Claude drew on it; the captions follow the transcript, and the clip's start and end are set in the clip panel. Tell me which of those to change."
-          : "That didn't change the video. From the Claude bar a video can change its design, its scenes (what each one shows, the screen and what the cursor clicks), and the words on screen. Tell me which of those to change.",
+          ? "That didn't change the video. From the message box a branded post can change its background color, the card, which side the speaker is on, the layout, and any design Claude drew on it; the captions follow the transcript, and the clip's start and end are set in the clip panel. Tell me which of those to change."
+          : "That didn't change the video. From the message box a video can change its design, its scenes (what each one shows, the screen and what the cursor clicks), and the words on screen. Tell me which of those to change.",
         job,
       );
     else if (ks.length && !changed)
@@ -670,7 +708,11 @@ ${photoList()}`,
     else
       say(
         "ai",
-        `Done. ${copyNote ? "The copy is updated" : "Updated"}${job.doc && job.doc.sig === docSig(job) ? ` and the finished ${job.doc.label} is rebuilt` : ""}, saved as ${vn}.${waiting ? " Click \u201cApprove copy and design\u201d when it reads right." : ""}`,
+        `Done. ${copyNote ? "The copy is updated" : "Updated"}${
+          job.doc && job.doc.sig === docSig(job)
+            ? ` and the finished ${job.doc.label} is rebuilt`
+            : ""
+        }, saved as ${vn}.${waiting ? " Click \u201cApprove copy and design\u201d when it reads right." : ""}`,
         job,
       );
     if (isVid && vid0 !== vidSig(job)) {
@@ -716,6 +758,14 @@ function normSize(z) {
     .replace(/\s/g, "")
     .match(/^(\d{2,4})[x×*](\d{2,4})$/);
   return m ? `${Math.max(16, Math.min(4000, +m[1]))}x${Math.max(16, Math.min(4000, +m[2]))}` : null;
+}
+
+// True when taking away the sizes asked for, after adding any, would leave the piece with none.
+function leavesNoSize(job, sz) {
+  const cut = (sz?.remove || []).map(normSize),
+    have = Object.entries(job.groups).flatMap(([g, G]) => (g.startsWith("fig") ? [] : G.sizes)),
+    add = (sz?.add || []).map(normSize).filter((z) => z && !have.includes(z) && sizeFits(FMT[job.fmt], z));
+  return have.some((z) => cut.includes(z)) && !add.length && have.every((z) => cut.includes(z));
 }
 
 async function resize(job, sz) {
@@ -769,6 +819,21 @@ async function restore(job, i) {
   job.copy = v.copy;
   job.brief = JSON.parse(JSON.stringify(v.brief));
   job.ver = i;
+  // Versions saved before sizes were kept have them only beside their designs.
+  const coded = Object.entries(v.codes || {}).map(([g, c]) => [g, c.sizes]),
+    sizes = v.sizes || (coded.length ? Object.fromEntries(coded) : null);
+  if (sizes) {
+    for (const [g, G] of Object.entries(job.groups))
+      if (!g.startsWith("fig") && !sizes[g]) {
+        G.prog?.kill();
+        delete job.groups[g];
+      }
+    for (const [g, z] of Object.entries(sizes)) (job.groups[g] ||= {}).sizes = [...z];
+    if (!job.groups[job.primary]) job.primary = Object.keys(sizes)[0];
+    job.req.sizes = Object.entries(sizes)
+      .filter(([g]) => !g.startsWith("fig"))
+      .flatMap(([, z]) => z);
+  }
   job.wordsSig = v.wordsSig ?? docSig(job);
   if (copyFirst(FMT[job.fmt])) {
     job.toDesign = !Object.keys(v.codes || {}).length;
@@ -798,7 +863,7 @@ async function restore(job, i) {
   }
   paint();
   for (const [g, c] of Object.entries(v.codes)) {
-    const G = (job.groups[g] ||= { sizes: c.sizes });
+    const G = (job.groups[g] ||= { sizes: [...c.sizes] });
     try {
       if (!c.code && c.codeAt) c.code = await getCode(job.id, c.codeAt);
       const p = await loadProg(c.code);
@@ -807,7 +872,10 @@ async function restore(job, i) {
       G.code = c.code;
       G.concept = c.concept;
       await renderGroup(job, g, false);
-    } catch {}
+    } catch (e) {
+      if (G.prog) await renderGroup(job, g, false);
+      toast(`The ${(GROUPS[g] || g).toLowerCase()} from this version couldn't be opened, so the current design stays: ${sampleErr(e)}`);
+    }
   }
   job.gaps = wordGaps(job);
   job.busy = false;
@@ -884,7 +952,11 @@ async function makeHouse(job) {
 
 Rewrite the program so it looks exactly the same for these words, but every piece of text comes from one line that must read, on its own line near the top:
 const WORDS = ${JSON.stringify(houseWords(job))};
-${f.kind === "carousel" ? `Keys: eyebrow (the series label), cta (strings, may be ""), slides (an array of {kind, headline, sub}; kind is cover, step, stat, quote, point or cta; the first is the cover, the last the CTA). Set const SLIDES = WORDS.slides.length. Nothing else may be hard-coded text. It must still compose well for 4-10 slides, for every kind of slide, when words are longer or shorter, and at every one of these sizes` : `Keys: headline, sub, eyebrow, cta (strings, any may be ""), points (0-5 strings of up to 6 words). Nothing else may be hard-coded text. It must still compose well when words are longer or shorter, when points are missing or there are 2-5 of them, when cta is "" (then no button at all), and at every one of these sizes`}: ${sizes.join(", ")}. Fit text with K.fit; drop secondary parts on tiny banners before shrinking text. Keep the second line "// HOUSE: <short key>" under the CONCEPT line.
+${
+  f.kind === "carousel"
+    ? `Keys: eyebrow (the series label), cta (strings, may be ""), slides (an array of {kind, headline, sub}; kind is cover, step, stat, quote, point or cta; the first is the cover, the last the CTA). Set const SLIDES = WORDS.slides.length. Nothing else may be hard-coded text. It must still compose well for 4-10 slides, for every kind of slide, when words are longer or shorter, and at every one of these sizes`
+    : `Keys: headline, sub, eyebrow, cta (strings, any may be ""), points (0-5 strings of up to 6 words). Nothing else may be hard-coded text. It must still compose well when words are longer or shorter, when points are missing or there are 2-5 of them, when cta is "" (then no button at all), and at every one of these sizes`
+}: ${sizes.join(", ")}. Fit text with K.fit; drop secondary parts on tiny banners before shrinking text. Keep the second line "// HOUSE: <short key>" under the CONCEPT line.
 
 ${kitDoc()}
 
@@ -905,7 +977,7 @@ Answer with a \`\`\`json block {"name":"2-3 word style name","desc":"one sentenc
       await p.render(W, H, { as: "png" });
     }
     p.kill();
-    const name = String(meta.name || G.concept || "Team style").slice(0, 40);
+    const name = String(meta.name || G.concept || "House style").slice(0, 40);
     await db.collection("styles").add({
       name,
       desc: String(meta.desc || "").slice(0, 200),
@@ -955,6 +1027,8 @@ async function designFigures(job, onlyChanged) {
     paint();
   };
   count();
+  // Shared by the copies of the job below, or pictures drawn side by side would each keep only their own.
+  for (const k of ["urls", "blobs", "his"]) job[k] ||= {};
   await pool(todo, 2, async (i) => {
     try {
       const g = "fig" + i;
@@ -969,8 +1043,6 @@ async function designFigures(job, onlyChanged) {
         await holdWords(sub, g);
         if (job.fmt === "deck") job.groups[g].slideFor = deckSig(deckSlot(job, i).p);
       }
-      job.urls = sub.urls || job.urls;
-      job.blobs = sub.blobs || job.blobs;
     } catch (e) {
       job.figErr = sampleErr(e);
     }

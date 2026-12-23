@@ -173,3 +173,88 @@ test("sample mode: every format has copy that parses", () => {
 test("components: every one compiles", () => {
   for (const c of $("SEEDS")) assert.doesNotThrow(() => new Function(`return (${c.code})`), c.name);
 });
+
+test("three-way merge: edits to different lines both stay, and a clash is reported", () => {
+  const merge = $("mergeEdits");
+  assert.equal(merge("a\nb\nc", "A\nb\nc", "a\nb\nC"), "A\nb\nC");
+  assert.equal(merge("a\nb\nc", "A\nB\nc", "a\nb\nC"), "A\nB\nC");
+  assert.equal(merge("a\nb", "a\nb\nmine", "new\na\nb"), "new\na\nb\nmine");
+  assert.equal(merge("a\nb", "a", "A\nb"), "A");
+  assert.equal(merge("a\nb", "x\nb", "x\nb"), "x\nb");
+  assert.equal(merge("a\nb", "x\nb", "y\nb"), null);
+});
+
+test("an edited line gives the phrase on it its new words", () => {
+  const now = $("phraseNow"),
+    was = "Slide 2: List every order. One place, early.";
+  assert.equal(now(was, "Slide 2: Write every order. One place, early.", "List every order"), "Write every order");
+  assert.equal(now(was, "Slide 2: Write every order. One place, early.", "One place, early."), "One place, early.");
+  assert.equal(now(was, "Slide 2: List every single order. One place.", "List every order"), "List every single order");
+  assert.equal(now(was, "Slide 2: List every order.", "not there"), null);
+});
+
+test("character counts follow an edited ad table", () => {
+  const recount = $("recount"),
+    table = "| Field | Copy | Chars |\n| --- | --- | --- |\n| CTA button | Book now | 10 |";
+  assert.match(recount(table), /\| CTA button \| Book now \| 8 \|/);
+  assert.equal(recount("| a | b | 3 |"), "| a | b | 3 |");
+});
+
+test("a picture whose copy moved on is reported as behind", () => {
+  const job = ad(["Plan the week on Monday", "See a plan"], { ver: 0 });
+  job.wordsSig = $("docSig")(job);
+  job.versions = [{ copy: job.copy, wordsSig: job.wordsSig }];
+  same($("wordGaps")(job), []);
+  job.copy = job.copy.replace("See a plan", "Book a slot");
+  same($("wordGaps")(job), ["square"]);
+  same($("staleWords")(job), ["See a plan"]);
+});
+
+test("the first window ad is dark, so the README's light background shows", () =>
+  assert.equal($("SampleDesigns") && /window: \[\s*\{ art: "\w+", ground: "(\w+)"/.exec(read("studio/sample-designs.js"))[1], "pine"));
+
+test("designs run without network access", () => {
+  const page = $("runnerDoc")("function draw() {}", []),
+    csp = page.match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.match(csp, /default-src 'none'/);
+  assert.doesNotMatch(csp, /https?:|\*|connect-src/);
+  assert.match(read("studio/index.html"), /content="frame-src 'none'"/);
+});
+
+test("no failure is swallowed without a word", () => {
+  for (const f of require("node:fs").readdirSync(`${__dirname}/../studio`).filter((x) => x.endsWith(".js")))
+    assert.doesNotMatch(read(`studio/${f}`), /catch (\(\w+\) )?\{\s*\}/, f);
+});
+
+test("copy tables keep a pipe in the words", () => {
+  const table = (w) => `| Field | Copy | Chars |\n| --- | --- | --- |\n| Headline | ${w} | 99 |\n| CTA button | See a plan | 10 |`,
+    head = "Plan Monday | Deliver all week";
+  for (const w of ["Plan Monday \\| Deliver all week", head]) {
+    const job = ad([], { copy: table(w) });
+    $("tableWords")(job);
+    assert.equal(job.brief.headline, head);
+    assert.equal(job.brief.cta, "See a plan");
+    assert.match($("recount")(job.copy), /\| Headline \| Plan Monday \\\| Deliver all week \| 30 \|/);
+  }
+  assert.match($("md")(table("A \\| B")), /<td>A \| B<\/td><td>99<\/td>/);
+});
+
+test("word swaps change whole words and never a table's field names", () => {
+  const swap = (...a) => plain($("swapWords")(...a));
+  const table = "| Field | Copy | Chars |\n| --- | --- | --- |\n| Headline | See a headline today | 20 |";
+  assert.match(swap(table, "a", "one").text, /\| Headline \| See one headline today \|/);
+  assert.match(swap(table, "headline", "plan").text, /\| Headline \| See a plan today \|/);
+  assert.match(swap(table, "today", "now | later").text, /See a headline now \\\| later/);
+  same(swap("Café a", "af", "x"), { text: "Café a", hit: "" });
+  same(swap("Costs $5, not $50.", "$5", "$6"), { text: "Costs $6, not $50.", hit: "$5" });
+});
+
+test("sample mode: quoted copy is not a rule, but a rule can quote", async () => {
+  const lesson = async (text) => {
+    const out = await $("SampleMode.sampler")("", { task: "plan", data: { job: ad(["Plan the week on Monday"]), text } });
+    return JSON.parse(out.text.match(/```json\n([\s\S]*?)```/)[1]).lesson.text;
+  };
+  assert.equal(await lesson('change the headline to "Always know when the van arrives"'), "");
+  assert.equal(await lesson("headline: Never miss a delivery window again"), "");
+  assert.equal(await lesson('always use "Book now" on the button'), 'Always use "Book now" on the button.');
+});

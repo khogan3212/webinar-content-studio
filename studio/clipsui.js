@@ -590,10 +590,30 @@ function tplHtml(job) {
       <canvas class="tplmain" width="${W}" height="${H}" style="width:${mw}px;height:${mh}px;border-radius:10px;background:#1E4B3C"></canvas>
       <div style="flex:1 1 280px;display:grid;gap:12px;align-content:start">
         ${clipLink(job) ? "" : linkF}
-        <div><button class="btn go" data-act="tplrec" ${st.clip.file && !job.busy ? "" : "disabled"}>Make the branded post</button></div>${job.sceneRead ? `<span class="hint">Checking what the recording shows…</span>` : job.scene ? `<span class="hint">${esc(layoutName(layoutOf(job)))} layout, ${esc(gName(sel.ground))} background</span>` : ""}<span class="hint" id="tplmsg"></span>
-        <details class="clipmore"${job.moreOpen ? " open" : ""}><summary class="hint" style="cursor:pointer">${L.length > 1 ? "Change the layout, background, link or cover" : whole ? "Change the background, link or cover" : "Change the link, style or cover"}</summary>${clipLink(job) ? linkF : ""}
-          ${L.length > 1 ? `<p class="hint" style="margin:12px 0 8px">Layout${L.includes(job.layout) ? "" : " (chosen for you)"}</p><div class="row" style="gap:6px;flex-wrap:wrap">${L.map((k) => `<button type="button" class="chip" data-act="cliplayout" data-v="${k}" aria-pressed="${k === layoutOf(job)}">${esc(layoutName(k))}</button>`).join("")}</div>` : ""}
-          ${P.length > 1 ? `<p class="hint" style="margin:12px 0 8px">Speaker${P[job.cam] ? "" : " (chosen for you)"}</p><div class="row" style="gap:8px;flex-wrap:wrap">${P.map((p, i) => `<button type="button" class="tpl" data-act="clipcam" data-i="${i}" aria-pressed="${i === cam.i}" aria-label="${esc(p.name || `Camera ${i + 1}`)}"><canvas class="camprev" data-i="${i}" width="240" height="136" style="width:120px;height:68px;background:#1E4B3C"></canvas><span>${esc(p.name || `Camera ${i + 1}`)}</span></button>`).join("")}</div>` : ""}
+        <div><button class="btn go" data-act="tplrec" ${st.clip.file && !job.busy ? "" : "disabled"}>Make the branded post</button></div>${
+          job.sceneRead
+            ? `<span class="hint">Checking what the recording shows…</span>`
+            : job.scene ? `<span class="hint">${esc(layoutName(layoutOf(job)))} layout, ${esc(gName(sel.ground))} background</span>` : ""
+        }<span class="hint" id="tplmsg"></span>
+        <details class="clipmore"${job.moreOpen ? " open" : ""}><summary class="hint" style="cursor:pointer">${
+          L.length > 1
+            ? "Change the layout, background, link or cover"
+            : whole ? "Change the background, link or cover" : "Change the link, style or cover"
+        }</summary>${clipLink(job) ? linkF : ""}
+          ${
+            L.length > 1
+              ? `<p class="hint" style="margin:12px 0 8px">Layout${L.includes(job.layout) ? "" : " (chosen for you)"}</p><div class="row" style="gap:6px;flex-wrap:wrap">${
+                L.map((k) => `<button type="button" class="chip" data-act="cliplayout" data-v="${k}" aria-pressed="${k === layoutOf(job)}">${esc(layoutName(k))}</button>`).join("")
+              }</div>`
+              : ""
+          }
+          ${
+            P.length > 1
+              ? `<p class="hint" style="margin:12px 0 8px">Speaker${P[job.cam] ? "" : " (chosen for you)"}</p><div class="row" style="gap:8px;flex-wrap:wrap">${
+                P.map((p, i) => `<button type="button" class="tpl" data-act="clipcam" data-i="${i}" aria-pressed="${i === cam.i}" aria-label="${esc(p.name || `Camera ${i + 1}`)}"><canvas class="camprev" data-i="${i}" width="240" height="136" style="width:120px;height:68px;background:#1E4B3C"></canvas><span>${esc(p.name || `Camera ${i + 1}`)}</span></button>`).join("")
+              }</div>`
+              : ""
+          }
           ${
             whole
               ? `<p class="hint" style="margin:12px 0 8px">Background${job.lookAuto ? " (chosen for you, so clips from one webinar don't look alike)" : ""}</p>
@@ -604,10 +624,14 @@ function tplHtml(job) {
             )
             .join("")}</div>`
               : `<p class="hint" style="margin:8px 0">Style${job.tpl ? "" : " (chosen for you, so clips from one webinar don't look alike)"}</p>
-          <div class="tpls">${CLIP_STYLES.map(([t, g]) => `<button type="button" class="tpl" data-act="tpl" data-t="${t}" data-g="${g}" aria-pressed="${sel.template === t && sel.ground === g}"><canvas class="tplprev" data-t="${t}" data-g="${g}" width="${W}" height="${H}" style="width:${w}px;height:${hh}px"></canvas><span>${tplName(t)} · ${esc(gName(g))}</span></button>`).join("")}</div>`
+          <div class="tpls">${
+            CLIP_STYLES.map(([t, g]) => `<button type="button" class="tpl" data-act="tpl" data-t="${t}" data-g="${g}" aria-pressed="${sel.template === t && sel.ground === g}"><canvas class="tplprev" data-t="${t}" data-g="${g}" width="${W}" height="${H}" style="width:${w}px;height:${hh}px"></canvas><span>${tplName(t)} · ${esc(gName(g))}</span></button>`).join("")
+          }</div>`
           }
           <p class="hint" style="margin:12px 0 8px">Cover${job.coverAuto ? " (chosen for you)" : ""}</p>
-          <div class="row" style="gap:8px;flex-wrap:wrap">${COVER_PS.map((p) => `<button type="button" class="tpl" data-act="coverp" data-p="${p}" aria-pressed="${(job.coverP ?? 0.35) === p}" aria-label="Use the frame ${Math.round(p * 100)}% into the clip as the cover"><canvas class="coverprev" data-p="${p}" width="${whole ? 320 : 180}" height="180" style="width:${whole ? 160 : 90}px;height:90px;background:#1E4B3C"></canvas></button>`).join("")}</div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">${
+            COVER_PS.map((p) => `<button type="button" class="tpl" data-act="coverp" data-p="${p}" aria-pressed="${(job.coverP ?? 0.35) === p}" aria-label="Use the frame ${Math.round(p * 100)}% into the clip as the cover"><canvas class="coverprev" data-p="${p}" width="${whole ? 320 : 180}" height="180" style="width:${whole ? 160 : 90}px;height:90px;background:#1E4B3C"></canvas></button>`).join("")
+          }</div>
         </details>
       </div></div></section>`;
 }
@@ -827,6 +851,7 @@ async function recordTpl(job, btn) {
     nm = tplName(sel.template).toLowerCase(),
     fmts = [...new Set(job.req.sizes.map(clipFmtOf))];
   job.busy = true;
+  job.busyAt = Date.now();
   const s = step(job, `Recording the ${nm} clip`);
   try {
     const out = await Clips.record({
@@ -838,6 +863,7 @@ async function recordTpl(job, btn) {
       start: job.req.clipIn || 0,
       end: (job.req.clipIn || 0) + clipTiming(job).dur,
       audioContext: ac,
+      signal: stopper.signal,
       ask: async (p) => {
         const t = await ask(p, { tier: "default", task: "cliptext", data: { prompt: p } });
         const jf = lastFence(t, ["json"]);
@@ -876,11 +902,15 @@ async function recordTpl(job, btn) {
       if (jpg) await save(`${slug(job.title)}-${sel.template}-${f.replace(":", "x")}-cover.jpg`, jpg);
     }
     job.recSig = vidSig(job);
-    persist(job).catch(() => {});
+    persist(job).catch((e) => toast(`The clip is made, but the piece didn't save: ${sampleErr(e)}`));
     done(
       s,
       "done",
-      `Recorded the ${nm} clip and its cover${fmts.length > 1 ? "s" : ""}, linked to ${job.req.url}${Object.values(blobs).some((b) => b.withAudio === false) ? " (the browser blocked the sound, so it's silent)" : " with sound"}`,
+      `Recorded the ${nm} clip and its cover${fmts.length > 1 ? "s" : ""}, linked to ${job.req.url}${
+        Object.values(blobs).some((b) => b.withAudio === false)
+          ? " (the browser blocked the sound, so it's silent)"
+          : " with sound"
+      }`,
     );
     const c = step(job, "Checking the finished clip"),
       probs = await clipLookOver(job, blobs, clipTiming(job).dur);

@@ -1,4 +1,4 @@
-/* The team library, the component library and the picture library, and what a design program may call. */
+/* The component library and the picture library, and what a design program may call. */
 
 function allComps() {
   const m = new Map();
@@ -49,7 +49,7 @@ function compCatalog(only) {
     .filter((c) => !only || only.includes(c.name))
     .sort((a, b) => (b.seed ? 0 : 1) - (a.seed ? 0 : 1) || (b.uses || 0) - (a.uses || 0));
   return list
-    .map((c) => `- K.lib.${c.name}({${c.opts}}) [${c.kind || "part"}${c.seed ? "" : ", made by the team"}]: ${c.desc}`)
+    .map((c) => `- K.lib.${c.name}({${c.opts}}) [${c.kind || "part"}${c.seed ? "" : ", made here"}]: ${c.desc}`)
     .join("\n");
 }
 
@@ -60,7 +60,9 @@ async function countUses(code) {
     if (!c) continue;
     try {
       await db.doc(`components/${c.id}`).update({ uses: (c.uses || 0) + 1, lastUsed: Date.now() });
-    } catch {}
+    } catch (e) {
+      console.warn("Couldn't count a component's use:", e);
+    }
   }
 }
 
@@ -69,7 +71,7 @@ async function harvest(job, g, hint = "") {
   job.harvestedCodes ||= [];
   if (!G?.code || !db || (!hint && job.harvestedCodes.includes(G.code))) return;
   job.harvestedCodes.push(G.code);
-  const s = step(job, "Looking for new components to add to the team library");
+  const s = step(job, "Looking for new components to add to the library");
   try {
     const have = allComps().map((c) => c.name);
     const text = await ask(
@@ -88,7 +90,11 @@ ${G.code}
 function(ctx, K, o){ ... } where o carries everything it needs: o.x, o.y, o.w, o.h for its box (default to sensible values derived from K.W, K.H, K.M), o.start (seconds) for when its entrance begins, colours as options defaulting to K.C values, any words as options (never hard-code the design's copy). It animates itself with K.at, K.ease and K.t, draws only inside its box, saves and restores ctx state, and may call other K.lib parts. No globals, no top-level helpers outside the function, no Math.random (use K.rnd(seed)).
 
 Answer with one \`\`\`json block: {"components":[{"name":"camelCaseName (not one of: ${have.join(", ")})","kind":"motif|diagram|illustration|ui|chart|texture|type|motion|layout|background","desc":"one sentence: what it draws and when to use it","opts":"its options with defaults, short","sample":"a JS object expression (it may use K and ink, where ink is the readable text colour for the preview background) giving options that show the part off in a library preview, e.g. {text:'Plan Monday, deliver all week', color:ink}","code":"function(ctx, K, o){ ... }"}]}
-${hint ? `The teammate asked for this: "${hint}". Extract what they point to, even if it overlaps the library a little (give it a distinct name).\n` : ""}Return 0 to 3 components. Return {"components":[]} if nothing is new enough to be worth keeping.`,
+${
+  hint
+    ? `The teammate asked for this: "${hint}". Extract what they point to, even if it overlaps the library a little (give it a distinct name).\n`
+    : ""
+}Return 0 to 3 components. Return {"components":[]} if nothing is new enough to be worth keeping.`,
       { tier: "default", task: "harvest" },
     );
     const jf = lastFence(text, ["json"]),
@@ -121,7 +127,9 @@ ${hint ? `The teammate asked for this: "${hint}". Extract what they point to, ev
       };
       try {
         await db.collection("components").add(doc);
-      } catch {}
+      } catch (e) {
+        toast(`${doc.name} works in this tab, but it didn't save to the library: ${sampleErr(e)}`);
+      }
     }
     done(
       s,

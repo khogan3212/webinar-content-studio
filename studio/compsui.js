@@ -75,7 +75,10 @@ function clipPrevStart() {
       if (cv.dataset.live === "1" || cv.closest(".ctpl")?.matches(":hover, :focus-visible"))
         try {
           clipFrame(cv, t);
-        } catch {}
+        } catch (e) {
+          console.warn("A template preview stopped:", e);
+          me.stop = true;
+        }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -84,7 +87,13 @@ function clipPrevStart() {
 function clipTplSection() {
   const C = window.Clips;
   if (!C?.LIBRARY) return "";
-  return `<h3 class="kindh">Video clip templates</h3><p class="hint" style="margin:14px 0 0">The ${C.LIBRARY.length} branded clip templates, each in 9:16, 1:1 and 16:9. The studio looks at each recording and picks one that shows everyone it should. Hover a card to play it, open it to see every size.</p><div class="cards">${C.LIBRARY.map((k) => `<button type="button" class="card cbtn ctpl" data-act="cliptpl" data-k="${esc(k)}"><canvas class="ctplcv" data-k="${esc(k)}" data-f="9:16" width="270" height="480" style="height:300px;width:auto;align-self:center;border-radius:10px;background:#1E4B3C" aria-hidden="true"></canvas><span class="hint">${k === "feature" ? "Video clip · used first" : "Video clip template"}</span><h3>${esc(C.TEMPLATES[k] || k)}</h3><span class="hint">${esc(C.NOTES?.[k] || "")}</span></button>`).join("")}</div>`;
+  return `<h3 class="kindh">Video clip templates</h3><p class="hint" style="margin:14px 0 0">The ${C.LIBRARY.length} branded clip templates, each in 9:16, 1:1 and 16:9. The studio looks at each recording and picks one that shows everyone it should. Hover a card to play it, open it to see every size.</p><div class="cards">${
+    C.LIBRARY.map((k) => `<button type="button" class="card cbtn ctpl" data-act="cliptpl" data-k="${esc(k)}"><canvas class="ctplcv" data-k="${esc(k)}" data-f="9:16" width="270" height="480" style="height:300px;width:auto;align-self:center;border-radius:10px;background:#1E4B3C" aria-hidden="true"></canvas><span class="hint">${
+      k === "feature"
+        ? "Video clip · used first"
+        : "Video clip template"
+    }</span><h3>${esc(C.TEMPLATES[k] || k)}</h3><span class="hint">${esc(C.NOTES?.[k] || "")}</span></button>`).join("")
+  }</div>`;
 }
 
 function drawClipTpl(el) {
@@ -103,9 +112,17 @@ function drawClipTpl(el) {
       return `<figure style="margin:0"><canvas class="ctplcv" data-k="${esc(k)}" data-f="${f}" data-live="1" width="${W / 3}" height="${H / 3}" style="height:${CLIP_FMT_H[f]}px;width:auto;display:block;border-radius:10px;background:#1E4B3C"></canvas><figcaption class="hint" style="margin-top:6px">${f} · ${W}x${H}</figcaption></figure>`;
     })
     .join("")}</div>
-  <p class="hint" style="margin-top:14px">Playing a drawn stand-in for a recording. Every template keeps faces and slides clear of captions, carries one button and ends on the same end card.${C.WHOLE?.includes(k) || k === "framed" ? " It comes in pine, chalk, light fern and lilac, and clips from one webinar each get a different one." : ""}</p>
+  <p class="hint" style="margin-top:14px">Playing a drawn stand-in for a recording. Every template keeps faces and slides clear of captions, carries one button and ends on the same end card.${
+    C.WHOLE?.includes(k) || k === "framed"
+      ? " It comes in pine, chalk, light fern and lilac, and clips from one webinar each get a different one."
+      : ""
+  }</p>
   <h3 style="margin-top:22px">Use it</h3>
-  <p>In the Webinar Studio, ask for a Speaker clip${C.WHOLE?.includes(k) ? " and attach the video. This layout is chosen for you when the recording needs it. To switch, open \u201cChange the layout, background, link or cover\u201d" : `, attach the video and pick ${esc(nm)} under \u201cChange the layout, background, link or cover\u201d`}. In code, <code>Clips.draw(ctx, {template:"${esc(k)}", …})</code> from clips.js.</p>
+  <p>In the Webinar Studio, ask for a Speaker clip${
+    C.WHOLE?.includes(k)
+      ? " and attach the video. This layout is chosen for you when the recording needs it. To switch, open \u201cChange the layout, background, link or cover\u201d"
+      : `, attach the video and pick ${esc(nm)} under \u201cChange the layout, background, link or cover\u201d`
+  }. In code, <code>Clips.draw(ctx, {template:"${esc(k)}", …})</code> from clips.js.</p>
   <div class="row" style="margin-top:14px"><button class="btn sm ghost" data-act="cliptpl" data-k="${esc(pv)}">← ${esc(C.TEMPLATES[pv] || pv)}</button><button class="btn sm ghost" data-act="cliptpl" data-k="${esc(nx)}">${esc(C.TEMPLATES[nx] || nx)} →</button></div>`;
 }
 
@@ -165,7 +182,11 @@ function niceName(n) {
 function compCard(c) {
   const q = `${niceName(c.name)} ${c.name} ${c.desc || ""} ${KINDS[c.kind] || c.kind || ""}`.toLowerCase();
   return `<button type="button" class="card cbtn ccard" data-act="comp" data-n="${esc(c.name)}" data-q="${esc(q)}"><span class="cthumb" aria-hidden="true"><img alt="" hidden></span>
-    <span class="hint">${esc(KINDS[c.kind] || c.kind || "Part")} · ${c.seed ? "shared library" : `new, from ${esc(c.from || "a design")}`}${c.versions?.length > 1 ? ` · v${c.versions.length}` : ""}</span>
+    <span class="hint">${esc(KINDS[c.kind] || c.kind || "Part")} · ${
+      c.seed
+        ? "shared library"
+        : `new, from ${esc(c.from || "a design")}`
+    }${c.versions?.length > 1 ? ` · v${c.versions.length}` : ""}</span>
     <h3>${esc(niceName(c.name))}</h3><span class="hint cdesc">${esc(c.desc || "")}</span>${c.uses ? `<span class="hint">Used ${c.uses} time${c.uses === 1 ? "" : "s"}</span>` : ""}</button>`;
 }
 
@@ -203,10 +224,24 @@ function drawComps() {
   const clips = window.Clips?.LIBRARY?.length || 0;
   if (!["all", "clips", ...secs.map((x) => x.key)].includes(st.kind)) st.kind = "all";
   const shown = st.kind === "all" ? secs : secs.filter((x) => x.key === st.kind);
-  el.innerHTML = `<h2>Component library</h2><p class="hint" style="margin:6px 0 0">The parts every design builds from: ${all.filter((c) => c.seed).length} that come with the studio${all.some((c) => !c.seed) ? `, ${all.filter((c) => !c.seed).length} added since` : ""}. A new design varies them and can add what was missing. Hover a card to play it; open it to change it.</p>
+  el.innerHTML = `<h2>Component library</h2><p class="hint" style="margin:6px 0 0">The parts every design builds from: ${all.filter((c) => c.seed).length} that come with the studio${
+    all.some((c) => !c.seed)
+      ? `, ${all.filter((c) => !c.seed).length} added since`
+      : ""
+  }. A new design varies them and can add what was missing. Hover a card to play it; open it to change it.</p>
   <div class="ctools"><input type="search" id="compq" class="csearch" placeholder="Search parts: chart, route, phone…" aria-label="Search the component library" value="${esc(st.compQ || "")}"><button class="btn sm" data-act="compnew">Build a new component</button></div>
-  <div class="kinds" role="group" aria-label="Sections"><button class="chip sm" data-act="kind" data-v="all" aria-pressed="${st.kind === "all"}">All <span>${all.length + clips}</span></button>${secs.map((x) => `<button class="chip sm" data-act="kind" data-v="${x.key}" aria-pressed="${st.kind === x.key}">${esc(x.title)} <span>${x.cs.length}</span></button>`).join("")}${clips ? `<button class="chip sm" data-act="kind" data-v="clips" aria-pressed="${st.kind === "clips"}">Video clip templates <span>${clips}</span></button>` : ""}</div>
-  ${st.kind === "clips" ? "" : shown.map((x) => `<section class="csec" data-sec="${x.key}"><h3 class="kindh">${esc(x.title)} <span>${x.cs.length}</span></h3>${x.note ? `<p class="hint secnote">${esc(x.note)}</p>` : ""}<div class="cards">${x.cs.map(compCard).join("")}</div></section>`).join("")}
+  <div class="kinds" role="group" aria-label="Sections"><button class="chip sm" data-act="kind" data-v="all" aria-pressed="${st.kind === "all"}">All <span>${all.length + clips}</span></button>${
+    secs.map((x) => `<button class="chip sm" data-act="kind" data-v="${x.key}" aria-pressed="${st.kind === x.key}">${esc(x.title)} <span>${x.cs.length}</span></button>`).join("")
+  }${clips ? `<button class="chip sm" data-act="kind" data-v="clips" aria-pressed="${st.kind === "clips"}">Video clip templates <span>${clips}</span></button>` : ""}</div>
+  ${
+    st.kind === "clips"
+      ? ""
+      : shown.map((x) => `<section class="csec" data-sec="${x.key}"><h3 class="kindh">${esc(x.title)} <span>${x.cs.length}</span></h3>${
+        x.note
+          ? `<p class="hint secnote">${esc(x.note)}</p>`
+          : ""
+      }<div class="cards">${x.cs.map(compCard).join("")}</div></section>`).join("")
+  }
   ${st.kind === "all" || st.kind === "clips" ? `<section class="csec" data-sec="clips">${clipTplSection()}</section>` : ""}
   <p class="hint cnone" hidden>No parts match that. Try a shorter word, or ask in the chat to build it.</p>`;
   const q = $("#compq");
@@ -473,10 +508,18 @@ function drawComp(el) {
     vs = compVersions(c),
     busy = !!st.compBusy;
   el.innerHTML = `<button class="btn sm ghost" data-act="compback">← All components</button>
-  <div class="chead"><div><span class="hint">${esc(KINDS[c.kind] || c.kind || "Part")} · ${c.seed ? "comes with the studio" : `from ${esc(c.from || "a design")}`} · version ${vs.length}</span><h2>${esc(niceName(c.name))}</h2><p>${esc(c.desc || "")}</p></div></div>
+  <div class="chead"><div><span class="hint">${esc(KINDS[c.kind] || c.kind || "Part")} · ${
+    c.seed
+      ? "comes with the studio"
+      : `from ${esc(c.from || "a design")}`
+  } · version ${vs.length}</span><h2>${esc(niceName(c.name))}</h2><p>${esc(c.desc || "")}</p></div></div>
   <div class="cprev">${PREV.map((z) => {
     const [W, H] = z.split("x").map(Number);
-    return `<figure><canvas data-z="${z}" width="${W}" height="${H}" style="aspect-ratio:${W}/${H}"></canvas><figcaption>${z === "540x540" ? "Square" : z === "800x418" ? "Wide" : "300x250"}</figcaption></figure>`;
+    return `<figure><canvas data-z="${z}" width="${W}" height="${H}" style="aspect-ratio:${W}/${H}"></canvas><figcaption>${
+      z === "540x540"
+        ? "Square"
+        : z === "800x418" ? "Wide" : "300x250"
+    }</figcaption></figure>`;
   }).join("")}</div>
   <div class="row"><span class="hint">Background</span>${Object.entries(BGS)
     .map(([k, l]) => `<button class="chip sm" data-act="compbg" data-v="${k}" aria-pressed="${st.compBg === k}">${l}</button>`)
@@ -487,7 +530,17 @@ function drawComp(el) {
   <section class="cbox"><h3>Change it with Claude</h3><p class="hint">Describe what to change. Claude rewrites it, checks it renders at every size, and saves it as a new version. Designs that use it pick up the new version next time they're made or revised.</p>
     <textarea id="compask" rows="3" placeholder="e.g. Make the bars rounder and let them grow one at a time" ${busy ? "disabled" : ""}></textarea>
     <div class="row"><button class="btn sm" data-act="compask" ${busy ? "disabled" : ""}>Make a new version</button></div></section>
-  <section class="cbox"><h3>Versions</h3><ol class="cvers">${vs.map((v, i) => `<li><b>v${i + 1}</b> <span>${esc(v.note || "")}</span> <span class="hint">${v.at ? new Date(v.at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}${v.by ? ` · ${esc(st.names[v.by] || "a teammate")}` : ""}</span>${i === vs.length - 1 ? `<span class="hint"> · current</span>` : `<button class="btn sm ghost" data-act="compuse" data-i="${i}" ${busy ? "disabled" : ""}>Use this version</button>`}</li>`).join("")}</ol></section>
+  <section class="cbox"><h3>Versions</h3><ol class="cvers">${
+    vs.map((v, i) => `<li><b>v${i + 1}</b> <span>${esc(v.note || "")}</span> <span class="hint">${
+      v.at
+        ? new Date(v.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+        : ""
+    }${v.by ? ` · ${esc(st.names[v.by] || "a teammate")}` : ""}</span>${
+      i === vs.length - 1
+        ? `<span class="hint"> · current</span>`
+        : `<button class="btn sm ghost" data-act="compuse" data-i="${i}" ${busy ? "disabled" : ""}>Use this version</button>`
+    }</li>`).join("")
+  }</ol></section>
   <details class="cbox"><summary>Edit the code</summary><p class="hint">A function of (ctx, K, o). Saving tests it at three sizes first; a version that doesn't draw cleanly isn't saved.</p>
     <textarea id="compcode" class="code" rows="18" spellcheck="false" ${busy ? "disabled" : ""}>${esc(c.code)}</textarea>
     <div class="row"><button class="btn sm" data-act="compsave" ${busy ? "disabled" : ""}>Test and save as a new version</button><button class="btn sm ghost" data-act="compcopy">Copy the code</button></div></details>`;
@@ -577,7 +630,9 @@ async function saveCompVersion(c, next) {
     try {
       await db.doc(`components/${c.id}`).update(data);
       return;
-    } catch {}
+    } catch {
+      // It was deleted elsewhere, so it's added again below.
+    }
   }
   await db.collection("components").add({
     name: c.name,

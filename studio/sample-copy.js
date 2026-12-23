@@ -140,7 +140,7 @@ It takes one sitting, and the rest of the week runs on it.`,
   const promo = (r) => !!r.web && !r.alone;
   const link = (r) => r.url || "[LINK]";
   const ctaOf = (r, short) => r.cta || (promo(r) ? (short ? "Watch now" : "Watch the recording") : "See a plan");
-  const table = (head, rows) => [head, head.map(() => "---"), ...rows].map((x) => `| ${x.join(" | ")} |`).join("\n");
+  const table = (head, rows) => [head, head.map(() => "---"), ...rows].map((x) => `| ${x.map(toCell).join(" | ")} |`).join("\n");
   const post = (A, r, body = A.post) => `${body}\n\n${ctaOf(r)}: ${link(r)}\n\n${A.tags}`;
   const time = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
@@ -628,7 +628,9 @@ Speaker notes: Close with one job. On Monday, list every order before looking at
           sub: i === 0 && r.sub ? r.sub : sub,
         }));
       return [
-        `## Image copy\n\nLabel: ${A.eyebrow}\n\n${slides.map((s, i) => `Slide ${i + 1}: ${s.headline}${/[.?!]$/.test(s.headline) ? "" : "."}${s.sub ? ` ${s.sub}` : ""}`).join("\n\n")}\n\nButton: ${cta}\n\n## Post copy\n\n${post(A, r)}`,
+        `## Image copy\n\nLabel: ${A.eyebrow}\n\n${
+          slides.map((s, i) => `Slide ${i + 1}: ${s.headline}${/[.?!]$/.test(s.headline) ? "" : "."}${s.sub ? ` ${s.sub}` : ""}`).join("\n\n")
+        }\n\nButton: ${cta}\n\n## Post copy\n\n${post(A, r)}`,
         { headline: slides[0].headline, sub: slides[0].sub, eyebrow: A.eyebrow, cta, slides },
       ];
     },
@@ -705,7 +707,9 @@ Speaker notes: Close with one job. On Monday, list every order before looking at
         { name: "End screen", headline: "Start with the list", sub: "" },
       ];
       return [
-        `## Image copy\n\n${frames.map((x) => `### ${x.name}\n\n${x.headline}${x.sub ? `\n\n${x.sub}` : ""}`).join("\n\n")}\n\n## Title and description\n\n**Title:** Plan a week of shop deliveries in one sitting\n\n**Description:** Plan your deliveries on Monday and the rest of the week runs on it. Here is a five-step routine for shops with their own vans.\n\n${ctaOf(r)}: ${link(r)}\n\n**Chapters**\n\n- 0:00 Why the day is decided early\n- 2:10 Start with the list\n- 9:30 Group stops by area\n- 14:20 Give a window you can keep\n- 28:40 Leave one gap`,
+        `## Image copy\n\n${
+          frames.map((x) => `### ${x.name}\n\n${x.headline}${x.sub ? `\n\n${x.sub}` : ""}`).join("\n\n")
+        }\n\n## Title and description\n\n**Title:** Plan a week of shop deliveries in one sitting\n\n**Description:** Plan your deliveries on Monday and the rest of the week runs on it. Here is a five-step routine for shops with their own vans.\n\n${ctaOf(r)}: ${link(r)}\n\n**Chapters**\n\n- 0:00 Why the day is decided early\n- 2:10 Start with the list\n- 9:30 Group stops by area\n- 14:20 Give a window you can keep\n- 28:40 Leave one gap`,
         { headline: frames[0].headline, sub: "", cta: "", frames },
       ];
     },
@@ -839,12 +843,7 @@ Speaker notes: Close with one job. On Monday, list every order before looking at
         const q = L.map((l) => l.replace(/^>\s?/, ""));
         out.push({ t: "quote", text: q[0], who: q.slice(1).join(" ") });
       } else if (L[0].startsWith("|")) {
-        const rows = L.filter((l) => !/^\|[\s:|-]+\|$/.test(l)).map((l) =>
-          l
-            .replace(/^\||\|$/g, "")
-            .split("|")
-            .map((c) => bare(c)),
-        );
+        const rows = L.filter((l) => !isRule(l)).map((l) => mdCells(l).map((c) => bare(c)));
         out.push({ t: "table", head: rows[0], rows: rows.slice(1) });
       } else if (L.every((l) => /^\d+[.)]\s/.test(l)))
         out.push({ t: "steps", items: L.map((l) => l.replace(/^\d+[.)]\s+/, "")) });

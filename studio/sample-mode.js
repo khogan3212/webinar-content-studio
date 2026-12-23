@@ -151,49 +151,60 @@ const SampleMode = (() => {
       list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
     return {
       action: "create",
-      reply: `Making ${names.length > 1 ? "these" : "one"}: ${list}. ${keys.some((k) => copyFirst(FMT[k])) ? "Ad copy comes first, for you to approve before anything is drawn." : "The words come first, then the design."}`,
+      reply: `Making ${names.length > 1 ? "these" : "one"}: ${list}. ${
+        keys.some((k) => copyFirst(FMT[k]))
+          ? "Ad copy comes first, for you to approve before anything is drawn."
+          : "The words come first, then the design."
+      }`,
       requests: keys.map((k) => readRequest(about, k)),
     };
   }
 
-  // Someone edited the copy by hand: find where each old word sat and read what sits there now.
-  function followEdit(was, now, value) {
-    if (!value || now.includes(value)) return value;
+  // Someone edited the copy by hand: find the line each word sat on and read what it says now. `spot` is a pattern for
+  // the line to prefer when the same words appear on several.
+  function followEdit(was, now, value, spot) {
+    if (!value) return value;
     const A = was.split("\n"),
-      B = now.split("\n"),
-      i = A.findIndex((l) => l.includes(value));
-    if (i < 0) return value;
-    const line = A.length === B.length ? B[i] : B.filter((l) => !A.includes(l))[0],
-      at = A[i].indexOf(value),
-      pre = A[i].slice(0, at),
-      post = A[i].slice(at + value.length);
-    if (line == null) return value;
-    let out = line.startsWith(pre) ? line.slice(pre.length) : line;
-    if (post && out.endsWith(post)) out = out.slice(0, -post.length);
-    return out.replace(/\*\*/g, "").trim() || value;
+      has = (l) => l.includes(value);
+    let i = spot ? A.findIndex((l) => spot.test(l) && has(l)) : -1;
+    if (i < 0) i = A.findIndex(has);
+    const c = i >= 0 && lineChanges(was, now).find((x) => i >= x.at && i < x.end);
+    if (!c) return value;
+    const label = A[i].slice(0, A[i].indexOf(value)),
+      line = c.items.length === c.end - c.at ? c.items[i - c.at] : label.trim() && c.items.find((l) => l.startsWith(label));
+    return (line && phraseNow(A[i], line, value)?.replace(/\*\*/g, "")) ?? value;
   }
-  const deep = (x, fn) =>
+  const deep = (x, fn, at = []) =>
     typeof x === "string"
-      ? fn(x)
+      ? fn(x, at)
       : Array.isArray(x)
-        ? x.map((y) => deep(y, fn))
+        ? x.map((y, i) => deep(y, fn, [...at, i]))
         : x && typeof x === "object"
-          ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, deep(v, fn)]))
+          ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, deep(v, fn, [...at, k])]))
           : x;
 
   function reword({ copy, words, job }) {
-    const was = job.versions[job.ver]?.copy || copy;
-    return deep(words, (v) => followEdit(was, copy, v));
+    const was = imageCopy(job, syncedCopy(job) ?? copy),
+      now = imageCopy(job, copy),
+      out = deep(words, (v, [list, i]) =>
+        followEdit(was, now, v, list === "slides" ? new RegExp(`\\bslide ${i + 1}\\b`, "i") : null),
+      );
+    // A carousel's image copy is only the words on its slides, so every edited line has to have landed somewhere.
+    if (words.slides) {
+      const hay = plainCopy(flatWords(out).join(" ")),
+        lost = lineChanges(was, now)
+          .flatMap((c) => c.items)
+          .flatMap((l) => l.replace(/^[^:]{0,24}:/, "").split(/(?<=[.?!])\s+/))
+          .find((x) => !inCopy(hay, x));
+      if (lost || imageLines(was) !== imageLines(now))
+        throw ownErr(
+          "Sample mode can change the words on a slide, but it can't add, remove or reorder slides. That needs Claude.",
+          "words",
+        );
+    }
+    return out;
   }
-
-  // Ad copy tables end each row with its character count.
-  const recount = (copy) =>
-    /\|\s*Chars\s*\|/.test(copy)
-      ? copy.replace(
-          /^(\|[^|\n]+\|\s*)([^|\n]+?)(\s*\|\s*)\d+(\s*\|)\s*$/gm,
-          (_, a, words, b, c) => a + words + b + words.length + c,
-        )
-      : copy;
+  const imageLines = (t) => t.split("\n").filter(wordKey).length;
 
   const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -218,13 +229,15 @@ const SampleMode = (() => {
         lesson: { text: "", scope: "format", replaces: "" },
       },
       said = [];
+    // Words on the picture aren't always in the copy (a social post's headline is only on the image), so look in both.
     const swap = (from, to) => {
-      const hit = job.copy.match(new RegExp(escRe(from), "i"))?.[0];
+      const text = swapWords(out.copy || job.copy, from, to),
+        hit = text.hit || swapWords(flatWords(visualWords(job)).join("\n"), from, to).hit;
       if (!hit) return false;
-      out.copy = (out.copy || job.copy).split(hit).join(to);
+      if (text.hit) out.copy = text.text;
       for (const k of ["headline", "sub", "eyebrow", "cta", "points", "quote", "slides", "scenes", "frames", "promo"]) {
         if (b[k] == null) continue;
-        const v = deep(b[k], (s) => s.split(hit).join(to));
+        const v = deep(b[k], (s) => swapWords(s, from, to, hit).text);
         if (JSON.stringify(v) !== JSON.stringify(b[k])) out.words[k] = v;
       }
       return true;
@@ -284,6 +297,10 @@ const SampleMode = (() => {
     } else if (!f.noVisual || job.groups.fig0) {
       const c = SampleDesigns.change(text.replace(/["“][^"”]*["”]/g, "")),
         fresh = START_OVER.test(text);
+      const drawn = Object.entries(job.groups).filter(([g, G]) => G.code && !g.startsWith("fig")),
+        already =
+          c.ground && !c.art && !fresh && drawn.length && drawn.every(([, G]) => SampleDesigns.lookIn(G.code)?.ground === c.ground);
+      if (already && !said.length) return { ...out, reply: `It's already on a ${c.ground} ground. Try another colour, or “new design”.` };
       if (!f.noVisual && (fresh || ((c.ground || c.art) && !said.length))) {
         out.design = {
           change: true,
@@ -301,9 +318,13 @@ const SampleMode = (() => {
       }
     }
 
-    const rule = text.match(/\b(always|never|from now on|remember)\b[^.!?\n]{8,160}/i);
-    if (rule) {
-      out.lesson.text = rule[0].replace(/^(from now on,?|remember( to)?)\s*/i, "").replace(/^./, (x) => x.toUpperCase()) + ".";
+    // Copy someone quotes, or types after a field's name, can say "always" without being a rule.
+    const quotes = /["“][^"”]*["”]|^(?:headline|title|supporting line|subhead|body|button|cta)\s*:.*$/gim,
+      own = text.replace(quotes, (x) => "·".repeat(x.length)),
+      at = own.match(/\b(always|never|from now on|remember)\b[^.!?\n]{8,160}/i),
+      rule = at && text.slice(at.index, at.index + at[0].length);
+    if (rule && at[0].replaceAll("·", "").trim().length > 16) {
+      out.lesson.text = rule.replace(/^(from now on,?|remember( to)?)\s*/i, "").replace(/^./, (x) => x.toUpperCase()) + ".";
       if (!said.length) said.push("the rule goes to Lessons for your approval");
     }
     if (out.copy) out.copy = recount(out.copy);
@@ -375,7 +396,7 @@ const SampleMode = (() => {
     lines: () => json({}),
     design: ({ job, g }) => js(SampleDesigns.code(job, g)),
     critique: ({ warn }) => json({ verdict: "ship", caught: warn.slice(0, 10), fixed: [] }),
-    hold: () => "Sample mode has no other wording to try.",
+    hold: ({ job, g, code }) => js(applyPatch(code, SampleDesigns.patch(job, g, "", code)) || code),
     harvest: () => json({ components: [] }),
     component: () => {
       throw { code: "needs_claude", message: LIVE };

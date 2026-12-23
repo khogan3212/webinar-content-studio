@@ -3,7 +3,11 @@
 function catalog() {
   return FORMATS.map(
     (f) =>
-      `- ${f.key}: ${f.label}. ${f.hint} Default sizes: ${f.kind === "frames" ? f.frames.map((x) => x.join(" ")).join(", ") : f.sizes.join(", ")}${f.lens ? `. Lengths: ${f.lens.join(", ")} seconds` : ""}`,
+      `- ${f.key}: ${f.label}. ${f.hint} Default sizes: ${
+        f.kind === "frames"
+          ? f.frames.map((x) => x.join(" ")).join(", ")
+          : f.sizes.join(", ")
+      }${f.lens ? `. Lengths: ${f.lens.join(", ")} seconds` : ""}`,
   ).join("\n");
 }
 
@@ -22,11 +26,23 @@ ${Object.keys(BRAND.personas).join("; ")}
 Documents: ${st.docs.length ? st.docs.map((d) => `${d.name} (${d.text.length} characters, starts: "${d.text.slice(0, 600).replace(/\s+/g, " ")}")`).join("; ") : "none"}
 Photo library (numbers): brand photos 0-${BRAND.photos.length - 1}${ups ? `; uploads:\n${ups}` : ""}
 ${fresh.length ? `New images attached to this message (in order): ${fresh.map((x) => `#${x.n} ${x.name}`).join(", ")}` : ""}
-Webinar from the library: ${webOf() ? `${webLabel()} (its themes, quotes and proof are in the source material. Emails, ads, social posts and clips, YouTube videos and landing pages promote it: use its CTA "${webOf().cta || "Watch the recording"}" and URL ${webOf().ctaUrl || "[LINK]"} unless they say otherwise. Every other format stands on its own and never mentions it: leave cta and url empty unless they gave them, and write the brief about the strategy, not the webinar)` : "none"}
+Webinar from the library: ${
+  webOf()
+    ? `${webLabel()} (its themes, quotes and proof are in the source material. Emails, ads, social posts and clips, YouTube videos and landing pages promote it: use its CTA "${webOf().cta || "Watch the recording"}" and URL ${webOf().ctaUrl || "[LINK]"} unless they say otherwise. Every other format stands on its own and never mentions it: leave cta and url empty unless they gave them, and write the brief about the strategy, not the webinar)`
+    : "none"
+}
 Speaker video: ${st.clip.file ? `${st.clip.name || "attached"}, ${Math.round(st.clip.dur)} seconds${st.clip.capText ? ", with captions" : ""}` : "none"}
 
 # THE PIECE ON SCREEN NOW
-${job ? `${FMT[job.fmt].label} "${job.title}", sizes ${job.req.sizes.join(", ")}, headline "${job.brief.headline || ""}", CTA "${job.brief.cta || ""}" leading to ${job.req.url || "[no URL yet]"}${job.toDesign ? ". Only its copy is written: it waits for them to approve it, and nothing is designed yet" : ""}` : "nothing yet"}
+${
+  job
+    ? `${FMT[job.fmt].label} "${job.title}", sizes ${job.req.sizes.join(", ")}, headline "${job.brief.headline || ""}", CTA "${job.brief.cta || ""}" leading to ${job.req.url || "[no URL yet]"}${
+      job.toDesign
+        ? ". Only its copy is written: it waits for them to approve it, and nothing is designed yet"
+        : ""
+    }`
+    : "nothing yet"
+}
 
 # CONVERSATION
 ${st.thread
@@ -116,6 +132,7 @@ function normReq(q) {
 }
 
 async function converse(text, queuedFiles, fromQueue) {
+  stopReset();
   text = text.trim();
   const files = queuedFiles || st.pending.splice(0);
   if (!fromQueue && st.picked.size) {

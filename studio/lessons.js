@@ -76,10 +76,12 @@ async function learn(job, f, L, said) {
     });
     say(
       "ai",
-      `Suggested a lesson for every future ${scope === "all" ? "piece" : f.label.toLowerCase()}: \u201c${t.replace(/\.$/, "")}\u201d. It waits under Lessons until someone on the team adds it or turns it down.`,
+      `Suggested a lesson for every future ${scope === "all" ? "piece" : f.label.toLowerCase()}: \u201c${t.replace(/\.$/, "")}\u201d. It waits under Lessons until you add it or turn it down.`,
       job,
     );
-  } catch {}
+  } catch (e) {
+    console.warn("Couldn't save a suggested lesson:", e);
+  }
 }
 
 function styleRow(job) {
@@ -88,10 +90,18 @@ function styleRow(job) {
   const chips = list
     .map(
       (x) =>
-        `<span class="stchip"><button class="chip sm" data-act="style" data-style="${esc(x.key)}" aria-pressed="${job.house === x.key}" title="${esc(x.desc || "")}"${dis}>${esc(x.name)}</button>${!x.built && x.by && x.by === uid ? (st.styleDel === x.id ? `<button class="chip sm" data-act="styledelyes" data-id="${esc(x.id)}">Remove for good</button><button class="chip sm" data-act="styledelno">Keep</button>` : `<button class="stx" data-act="styledel" data-id="${esc(x.id)}" aria-label="Remove the ${esc(x.name)} house style">×</button>`) : ""}</span>`,
+        `<span class="stchip"><button class="chip sm" data-act="style" data-style="${esc(x.key)}" aria-pressed="${job.house === x.key}" title="${esc(x.desc || "")}"${dis}>${esc(x.name)}</button>${
+          !x.built && x.by && x.by === uid
+            ? (st.styleDel === x.id ? `<button class="chip sm" data-act="styledelyes" data-id="${esc(x.id)}">Remove for good</button><button class="chip sm" data-act="styledelno">Keep</button>` : `<button class="stx" data-act="styledel" data-id="${esc(x.id)}" aria-label="Remove the ${esc(x.name)} house style">×</button>`)
+            : ""
+        }</span>`,
     )
     .join("");
-  return `<div class="vers"><span class="hint">Style</span>${chips}<button class="chip sm" data-act="style" data-style="fresh" aria-pressed="${!job.house}" title="Claude designs a new look from scratch, different each time"${dis}>New design</button>${!job.house && job.groups[job.primary]?.code ? `<button class="chip sm ghostchip" data-act="mkhouse"${dis}>☆ Make this a house style</button>` : ""}</div>`;
+  return `<div class="vers"><span class="hint">Style</span>${chips}<button class="chip sm" data-act="style" data-style="fresh" aria-pressed="${!job.house}" title="Claude designs a new look from scratch, different each time"${dis}>New design</button>${
+    !job.house && job.groups[job.primary]?.code
+      ? `<button class="chip sm ghostchip" data-act="mkhouse"${dis}>☆ Make this a house style</button>`
+      : ""
+  }</div>`;
 }
 
 function drawLessons() {
@@ -107,7 +117,15 @@ function drawLessons() {
     nDenied = st.lessons.filter((l) => lessonState(l) === "denied").length;
   const waitItem = (l) => {
     const was = l.replaces && st.lessons.find((x) => x.id === l.replaces);
-    return `<li class="lesson pend"><p>${esc(l.text)}</p><span class="hint">${esc(scopeName(l.scope))}${l.from ? ` · from feedback on ${esc(l.from)}` : ""}${l.said ? ` · they said “${esc(l.said.slice(0, 140))}”` : ""}${was ? ` · would replace: “${esc(was.text.slice(0, 120))}”` : ""}</span>
+    return `<li class="lesson pend"><p>${esc(l.text)}</p><span class="hint">${esc(scopeName(l.scope))}${l.from ? ` · from feedback on ${esc(l.from)}` : ""}${
+      l.said
+        ? ` · they said “${esc(l.said.slice(0, 140))}”`
+        : ""
+    }${
+      was
+        ? ` · would replace: “${esc(was.text.slice(0, 120))}”`
+        : ""
+    }</span>
       <div class="row"><button class="btn sm" data-act="lok" data-id="${esc(l.id)}">Add lesson</button><button class="btn sm ghost" data-act="lno" data-id="${esc(l.id)}">Turn down</button></div></li>`;
   };
   const order = Object.keys(groups).sort((a, b) =>
@@ -116,12 +134,32 @@ function drawLessons() {
   const item = (l) =>
     st.lessonEdit === l.id
       ? `<li class="lesson"><textarea id="lessonedit" rows="3" aria-label="Edit this lesson">${esc(l.text)}</textarea><div class="row"><button class="btn sm" data-act="lsave" data-id="${esc(l.id)}">Save</button><button class="btn sm ghost" data-act="lcancel">Cancel</button></div></li>`
-      : `<li class="lesson"><p>${esc(l.text)}</p><span class="hint">${esc(st.names[l.by] || "Someone on the team")}${l.from ? ` · from feedback on ${esc(l.from)}` : ""} · ${new Date(l.updatedAt || l.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
-      <div class="row">${st.lessonDel === l.id ? `<button class="btn sm" data-act="ldelyes" data-id="${esc(l.id)}">Delete for good</button><button class="btn sm ghost" data-act="ldelno">Keep</button>` : `<button class="btn sm ghost" data-act="ledit" data-id="${esc(l.id)}">Edit</button><button class="btn sm ghost" data-act="ldel" data-id="${esc(l.id)}">Delete</button>`}</div></li>`;
+      : `<li class="lesson"><p>${esc(l.text)}</p><span class="hint">${esc(st.names[l.by] || "Someone")}${l.from ? ` · from feedback on ${esc(l.from)}` : ""} · ${
+        new Date(l.updatedAt || l.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+      }</span>
+      <div class="row">${
+        st.lessonDel === l.id
+          ? `<button class="btn sm" data-act="ldelyes" data-id="${esc(l.id)}">Delete for good</button><button class="btn sm ghost" data-act="ldelno">Keep</button>`
+          : `<button class="btn sm ghost" data-act="ledit" data-id="${esc(l.id)}">Edit</button><button class="btn sm ghost" data-act="ldel" data-id="${esc(l.id)}">Delete</button>`
+      }</div></li>`;
   el.innerHTML = `<h2>What the studio has learned</h2>
-    <p class="hint" style="margin:6px 0 0;max-width:720px">When feedback on a piece is something the team would want every time, Claude saves it here as a lesson. Every new piece of that format reads these while it writes, designs and critiques. Edit or delete any lesson to change how the studio works for everyone.</p>
+    <p class="hint" style="margin:6px 0 0;max-width:720px">When feedback on a piece applies every time, Claude saves it here as a lesson. Every new piece of that format reads these while it writes, designs and critiques. Edit or delete any lesson to change how the studio works for everyone.</p>
     <div class="cbox"><label class="hint" for="lessonnew">Add a lesson yourself</label><textarea id="lessonnew" rows="2" placeholder="e.g. Static ads: keep the headline to 6 words or fewer"></textarea>
-      <div class="row"><select id="lessonscope" aria-label="Which formats it applies to"><option value="all">All formats</option>${FORMATS.map((f) => `<option value="${esc(f.key)}">${esc(f.label)}</option>`).join("")}</select><button class="btn sm" data-act="ladd">Add lesson</button></div></div>
-    ${wait.length ? `<h3 class="lscope">Waiting for review <span class="hint">${wait.length}</span></h3><p class="hint" style="margin:4px 0 0;max-width:720px">Claude suggested these from feedback. Nothing changes until someone adds one. A lesson turned down is never suggested again.</p><ul class="lessons">${wait.map(waitItem).join("")}</ul>` : ""}
-    ${order.length ? order.map((sc) => `<h3 class="lscope">${esc(scopeName(sc))} <span class="hint">${groups[sc].length}</span></h3><ul class="lessons">${groups[sc].map(item).join("")}</ul>`).join("") : `<p class="hint" style="margin-top:22px">No lessons yet. Give feedback on a piece and the lasting parts show up here to review.</p>`}${nDenied ? `<p class="hint" style="margin-top:22px">${nDenied} suggested lesson${nDenied === 1 ? "" : "s"} turned down, kept so ${nDenied === 1 ? "it isn't" : "they aren't"} suggested again.</p>` : ""}`;
+      <div class="row"><select id="lessonscope" aria-label="Which formats it applies to"><option value="all">All formats</option>${
+        FORMATS.map((f) => `<option value="${esc(f.key)}">${esc(f.label)}</option>`).join("")
+      }</select><button class="btn sm" data-act="ladd">Add lesson</button></div></div>
+    ${
+      wait.length
+        ? `<h3 class="lscope">Waiting for review <span class="hint">${wait.length}</span></h3><p class="hint" style="margin:4px 0 0;max-width:720px">Claude suggested these from feedback. Nothing changes until someone adds one. A lesson turned down is never suggested again.</p><ul class="lessons">${wait.map(waitItem).join("")}</ul>`
+        : ""
+    }
+    ${
+      order.length
+        ? order.map((sc) => `<h3 class="lscope">${esc(scopeName(sc))} <span class="hint">${groups[sc].length}</span></h3><ul class="lessons">${groups[sc].map(item).join("")}</ul>`).join("")
+        : `<p class="hint" style="margin-top:22px">No lessons yet. Give feedback on a piece and the lasting parts show up here to review.</p>`
+    }${
+      nDenied
+        ? `<p class="hint" style="margin-top:22px">${nDenied} suggested lesson${nDenied === 1 ? "" : "s"} turned down, kept so ${nDenied === 1 ? "it isn't" : "they aren't"} suggested again.</p>`
+        : ""
+    }`;
 }

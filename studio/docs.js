@@ -709,7 +709,9 @@ ${copy}`;
               `This JSON is the copy for a Northwind one-pager and it runs too long for the page. Return the SAME JSON shape with the text tightened to about ${target} words in total (it is about ${words} now). Shorten sentences and the supporting pieces first, keep the headline under 60 characters, keep every approved number with its source, never add facts. No em dashes. Return ONLY JSON.\n\n${JSON.stringify(sp)}`,
             ))) ||
           sp;
-      } catch {}
+      } catch (e) {
+        console.warn("Couldn't shorten the one-pager's copy, so it's set smaller instead:", e);
+      }
     }
     for (let level = 0; level < 6; level++) {
       try {
@@ -867,7 +869,11 @@ ${copy}`;
       const pls = (res.links || []).filter((l) => l.page === i);
       obj(
         ids.page,
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${ids.img} 0 R >> >> /Contents ${ids.content} 0 R${ids.annots.length ? ` /Annots [${ids.annots.map((a) => a + " 0 R").join(" ")}]` : ""} >>`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${ids.img} 0 R >> >> /Contents ${ids.content} 0 R${
+          ids.annots.length
+            ? ` /Annots [${ids.annots.map((a) => a + " 0 R").join(" ")}]`
+            : ""
+        } >>`,
       );
       const cs = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
       obj(ids.content, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);

@@ -110,6 +110,35 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(last["error"]["code"], "server_error")
         self.assertNotIn("secret-detail", json.dumps(last))
 
+    def test_missing_credentials_say_what_to_do(self):
+        self.client.error = TypeError("Could not resolve authentication method. Expected one of api_key or auth_token")
+        error = self.ask({"prompt": "x"})[1][-1]["error"]
+        self.assertEqual(error["code"], "auth")
+        self.assertIn("ANTHROPIC_API_KEY", error["message"])
+
+    def test_leaving_early_closes_the_api_stream(self):
+        closed = threading.Event()
+
+        def words():
+            while True:
+                yield "word " * 2000
+
+        @contextlib.contextmanager
+        def stream(**_):
+            try:
+                yield NS(text_stream=words())
+            finally:
+                closed.set()
+
+        self.client.beta.messages.stream = stream
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("POST", "/api/sample", json.dumps({"prompt": "x"}), {"Content-Type": "application/json"})
+        r = c.getresponse()
+        r.read(100)
+        r.close()
+        c.close()
+        self.assertTrue(closed.wait(10))
+
     def test_bad_requests_never_reach_the_api(self):
         for body in ({}, {"prompt": " "}, [], "not json", {"prompt": "x", "images": [{"media_type": "text/html", "data": ""}]}):
             self.assertEqual(self.ask(body)[1][-1]["error"]["code"], "bad_request", body)

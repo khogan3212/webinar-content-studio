@@ -86,5 +86,7 @@ const LOGO_ENV = Object.fromEntries(
 
 const logoSvg = (kind) => {
   const L = LOGO_ENV[kind === "white" ? "white" : "color"];
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${L.vb.join(" ")}" width="${L.vb[2] * 2}" height="${L.vb[3] * 2}">${L.paths.map((p) => `<path d="${p.d}" fill="${p.fill}" fill-rule="${p.rule}"/>`).join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${L.vb.join(" ")}" width="${L.vb[2] * 2}" height="${L.vb[3] * 2}">${
+    L.paths.map((p) => `<path d="${p.d}" fill="${p.fill}" fill-rule="${p.rule}"/>`).join("")
+  }</svg>`;
 };

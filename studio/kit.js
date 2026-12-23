@@ -286,7 +286,9 @@ function RUNNER() {
               rot: Math.abs(tm.b) > 0.01 * Math.abs(tm.a),
             });
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn("One line's size and place weren't checked:", e);
+      }
       return ft(str, x, y, mw);
     };
   }
@@ -375,7 +377,9 @@ function RUNNER() {
               );
           }
         }
-    } catch (e) {}
+    } catch (e) {
+      console.warn("The layout wasn't checked:", e);
+    }
   }
 
   function covered(ctx, cv, warn, redraw) {
@@ -413,7 +417,9 @@ function RUNNER() {
         if (n > 20 && seen / n < 0.5)
           warn.push("Text is hidden (drawn over, or the same colour as what's behind it): \u201c" + r.label + "\u201d");
       });
-    } catch (e) {}
+    } catch (e) {
+      console.warn("Hidden text wasn't checked:", e);
+    }
   }
 
   function timing(W, H, hold, X, blank) {
@@ -598,7 +604,9 @@ function RUNNER() {
                   T: Math.min(p0.y, p1.y) / s,
                   B: Math.max(p0.y, p1.y) / s,
                 };
-            } catch (e) {}
+            } catch (e) {
+              console.warn("The button's place wasn't noted:", e);
+            }
             return r;
           };
         }
@@ -689,8 +697,13 @@ const libScripts = (comps) =>
   `<script>var LIB={};<\/script>` +
   comps.map((c) => `<script>try{LIB[${JSON.stringify(c.name)}]=(${safeCode(c.code)});}catch(e){}<\/script>`).join("");
 
+// A design is a program someone else wrote, so its frame may run scripts and draw but not load or send anything. Browsers
+// don't apply a CSP to WebRTC, so that is taken away before the design runs.
+const RUNNER_CSP = "default-src 'none'; script-src 'unsafe-inline'; img-src data: blob:",
+  NO_WEBRTC = `["RTCPeerConnection","webkitRTCPeerConnection"].forEach(function(k){Object.defineProperty(window,k,{value:undefined})});`;
+
 function runnerDoc(code, comps = allComps()) {
-  const pre = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script>window.__err=null;window.onerror=function(m,s,l){window.__err=String(m)+(l?" (line "+Math.max(1,l-PROG_LINE)+")":"");};<\/script>${libScripts(comps)}<script>${KIT_SRC}\n${SVG_SRC}\nvar ENV=${envJson(photoInfo())};<\/script><script>\nvar PROG=(function(){\n`;
+  const pre = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${RUNNER_CSP}"></head><body><script>${NO_WEBRTC}window.__err=null;window.onerror=function(m,s,l){window.__err=String(m)+(l?" (line "+Math.max(1,l-PROG_LINE)+")":"");};<\/script>${libScripts(comps)}<script>${KIT_SRC}\n${SVG_SRC}\nvar ENV=${envJson(photoInfo())};<\/script><script>\nvar PROG=(function(){\n`;
   const lines = pre.split("\n").length - 1;
   return (
     pre.replace("window.__err=null;", `var PROG_LINE=${lines};window.__err=null;`) +

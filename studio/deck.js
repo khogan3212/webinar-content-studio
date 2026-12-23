@@ -237,7 +237,9 @@ function deckPptx(slides, logos, name) {
   const G = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>',
     put = (nm, data) => files.push({ name: nm, data: typeof data === "string" ? H + data : data }),
     rels = (L) =>
-      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${L.map(([id, t, g, ext]) => `<Relationship Id="${id}" Type="${RT}${t}" Target="${X(g)}"${ext ? ' TargetMode="External"' : ""}/>`).join("")}</Relationships>`;
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${
+        L.map(([id, t, g, ext]) => `<Relationship Id="${id}" Type="${RT}${t}" Target="${X(g)}"${ext ? ' TargetMode="External"' : ""}/>`).join("")
+      }</Relationships>`;
   const fill = (c) => `<a:solidFill><a:srgbClr val="${c}"/></a:solidFill>`,
     map =
       '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>',
@@ -262,20 +264,50 @@ function deckPptx(slides, logos, name) {
       .map(([k, v]) => `<a:${k}><a:srgbClr val="${v}"/></a:${k}>`)
       .join(
         "",
-      )}</a:clrScheme><a:fontScheme name="${BRAND.name}"><a:majorFont><a:latin typeface="${DECK_SERIF}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="${DECK_SANS}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="${BRAND.name}"><a:fillStyleLst>${'<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${'<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'.repeat(3)}</a:lnStyleLst><a:effectStyleLst>${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${'<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
+      )}</a:clrScheme><a:fontScheme name="${BRAND.name}"><a:majorFont><a:latin typeface="${DECK_SERIF}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="${DECK_SANS}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="${BRAND.name}"><a:fillStyleLst>${
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'.repeat(3)
+      }</a:fillStyleLst><a:lnStyleLst>${
+        '<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'.repeat(3)
+      }</a:lnStyleLst><a:effectStyleLst>${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'.repeat(3)
+      }</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
   const xf = (x, y, w, h) => `<a:xfrm><a:off x="${E(x)}" y="${E(y)}"/><a:ext cx="${E(w)}" cy="${E(h)}"/></a:xfrm>`;
   const run = (t, o) =>
     `<a:r><a:rPr lang="en-US" sz="${Math.round(o.size * 100)}" b="${o.bold ? 1 : 0}" dirty="0">${fill(o.color)}<a:latin typeface="${o.font}"/>${o.rid ? `<a:hlinkClick r:id="${o.rid}"/>` : ""}</a:rPr><a:t>${X(t)}</a:t></a:r>`;
   const para = (t, o, k) =>
-    `<a:p><a:pPr algn="${o.align || "l"}"${o.bullet ? ` marL="${E(16)}" indent="${E(-16)}"` : ' marL="0" indent="0"'}><a:lnSpc><a:spcPct val="${o.lh || 100}000"/></a:lnSpc><a:spcBef><a:spcPts val="${k ? Math.round((o.gap || 0) * 100) : 0}"/></a:spcBef>${o.bullet ? `<a:buClr><a:srgbClr val="${o.bulletColor || o.color}"/></a:buClr><a:buFont typeface="Arial"/><a:buChar char="•"/>` : "<a:buNone/>"}</a:pPr>${(Array.isArray(t) ? t : [{ t }]).map((r) => run(r.t, { ...o, ...r })).join("")}</a:p>`;
+    `<a:p><a:pPr algn="${o.align || "l"}"${
+      o.bullet
+        ? ` marL="${E(16)}" indent="${E(-16)}"`
+        : ' marL="0" indent="0"'
+    }><a:lnSpc><a:spcPct val="${o.lh || 100}000"/></a:lnSpc><a:spcBef><a:spcPts val="${k ? Math.round((o.gap || 0) * 100) : 0}"/></a:spcBef>${
+      o.bullet
+        ? `<a:buClr><a:srgbClr val="${o.bulletColor || o.color}"/></a:buClr><a:buFont typeface="Arial"/><a:buChar char="•"/>`
+        : "<a:buNone/>"
+    }</a:pPr>${(Array.isArray(t) ? t : [{ t }]).map((r) => run(r.t, { ...o, ...r })).join("")}</a:p>`;
   const shape = (id, nm, [x, y, w, h], list, o = {}) =>
-    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${nm}">${o.link ? `<a:hlinkClick r:id="${o.link}"/>` : ""}</p:cNvPr><p:cNvSpPr${o.fill ? "" : ' txBox="1"'}/><p:nvPr/></p:nvSpPr><p:spPr>${xf(x, y, w, h)}<a:prstGeom prst="${o.geom || "rect"}"><a:avLst>${o.round ? `<a:gd name="adj" fmla="val ${o.round}"/>` : ""}</a:avLst></a:prstGeom>${o.fill ? fill(o.fill) : "<a:noFill/>"}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="${o.anchor || "t"}"><a:noAutofit/></a:bodyPr><a:lstStyle/>${list.length ? list.map((t, k) => para(t, o, k)).join("") : '<a:p><a:endParaRPr lang="en-US"/></a:p>'}</p:txBody></p:sp>`;
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${nm}">${o.link ? `<a:hlinkClick r:id="${o.link}"/>` : ""}</p:cNvPr><p:cNvSpPr${o.fill ? "" : ' txBox="1"'}/><p:nvPr/></p:nvSpPr><p:spPr>${xf(x, y, w, h)}<a:prstGeom prst="${o.geom || "rect"}"><a:avLst>${
+      o.round
+        ? `<a:gd name="adj" fmla="val ${o.round}"/>`
+        : ""
+    }</a:avLst></a:prstGeom>${o.fill ? fill(o.fill) : "<a:noFill/>"}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="${o.anchor || "t"}"><a:noAutofit/></a:bodyPr><a:lstStyle/>${
+      list.length
+        ? list.map((t, k) => para(t, o, k)).join("")
+        : '<a:p><a:endParaRPr lang="en-US"/></a:p>'
+    }</p:txBody></p:sp>`;
   const image = (id, nm, alt, rid, [x, y, w, h], crop = [0, 0]) =>
     `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${nm}" descr="${X(alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:srcRect l="${crop[0]}" r="${crop[0]}" t="${crop[1]}" b="${crop[1]}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xf(x, y, w, h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
   const over2 = (p, t) => `<Override PartName="${p}" ContentType="${t}"/>`;
   put(
     "[Content_Types].xml",
-    `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>${over2("/ppt/presentation.xml", CT + "presentation.main+xml")}${over2("/ppt/slideMasters/slideMaster1.xml", CT + "slideMaster+xml")}${over2("/ppt/slideLayouts/slideLayout1.xml", CT + "slideLayout+xml")}${over2("/ppt/notesMasters/notesMaster1.xml", CT + "notesMaster+xml")}${[1, 2].map((k) => over2(`/ppt/theme/theme${k}.xml`, "application/vnd.openxmlformats-officedocument.theme+xml")).join("")}${over2("/docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml")}${slides.map((s, i) => over2(`/ppt/slides/slide${i + 1}.xml`, CT + "slide+xml") + (s.notes ? over2(`/ppt/notesSlides/notesSlide${i + 1}.xml`, CT + "notesSlide+xml") : "")).join("")}</Types>`,
+    `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>${
+      over2("/ppt/presentation.xml", CT + "presentation.main+xml")
+    }${
+      over2("/ppt/slideMasters/slideMaster1.xml", CT + "slideMaster+xml")
+    }${over2("/ppt/slideLayouts/slideLayout1.xml", CT + "slideLayout+xml")}${over2("/ppt/notesMasters/notesMaster1.xml", CT + "notesMaster+xml")}${
+      [1, 2].map((k) => over2(`/ppt/theme/theme${k}.xml`, "application/vnd.openxmlformats-officedocument.theme+xml")).join("")
+    }${over2("/docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml")}${
+      slides.map((s, i) => over2(`/ppt/slides/slide${i + 1}.xml`, CT + "slide+xml") + (s.notes ? over2(`/ppt/notesSlides/notesSlide${i + 1}.xml`, CT + "notesSlide+xml") : "")).join("")
+    }</Types>`,
   );
   put(
     "_rels/.rels",
@@ -287,7 +319,9 @@ function deckPptx(slides, logos, name) {
   );
   put(
     "ppt/presentation.xml",
-    `<p:presentation ${NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rId2"/></p:notesMasterIdLst><p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 4}"/>`).join("")}</p:sldIdLst><p:sldSz cx="9144000" cy="5143500"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
+    `<p:presentation ${NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rId2"/></p:notesMasterIdLst><p:sldIdLst>${
+      slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 4}"/>`).join("")
+    }</p:sldIdLst><p:sldSz cx="9144000" cy="5143500"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
   );
   put(
     "ppt/_rels/presentation.xml.rels",
@@ -317,7 +351,11 @@ function deckPptx(slides, logos, name) {
   );
   put("ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels([["rId1", "slideMaster", "../slideMasters/slideMaster1.xml"]]));
   const holder = (id, nm, type, idx, body) =>
-      `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${nm}"/><p:cNvSpPr/><p:nvPr><p:ph type="${type}"${idx ? ` idx="${idx}"` : ""}/></p:nvPr></p:nvSpPr><p:spPr>${type === "body" ? `<a:xfrm><a:off x="685800" y="4343400"/><a:ext cx="5486400" cy="4114800"/></a:xfrm>` : `<a:xfrm><a:off x="381000" y="685800"/><a:ext cx="6096000" cy="3429000"/></a:xfrm>`}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>${body}</p:sp>`,
+      `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${nm}"/><p:cNvSpPr/><p:nvPr><p:ph type="${type}"${idx ? ` idx="${idx}"` : ""}/></p:nvPr></p:nvSpPr><p:spPr>${
+        type === "body"
+          ? `<a:xfrm><a:off x="685800" y="4343400"/><a:ext cx="5486400" cy="4114800"/></a:xfrm>`
+          : `<a:xfrm><a:off x="381000" y="685800"/><a:ext cx="6096000" cy="3429000"/></a:xfrm>`
+      }<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>${body}</p:sp>`,
     blank = '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody>';
   put(
     "ppt/notesMasters/notesMaster1.xml",

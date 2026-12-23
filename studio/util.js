@@ -14,6 +14,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const uidOf = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+// A cell of a Markdown table can hold a pipe only as \|, so words are escaped on the way in and read back the same way.
+const toCell = (x) => String(x ?? "").replace(/\\?\|/g, "\\|"),
+  mdCells = (row) =>
+    row
+      .trim()
+      .replace(/^\||(?<!\\)\|$/g, "")
+      .split(/(?<!\\)\|/)
+      .map((c) => c.replace(/\\\|/g, "|").trim()),
+  isRule = (row) => /^\s*\|[\s:|-]+\|?\s*$/.test(row);
+
+// Runs one thing at a time across every tab, where the browser can.
+const withLock = (name, fn) => (globalThis.navigator?.locks ? navigator.locks.request(name, fn) : fn());
+
 const thaw = (o) => {
   try {
     return structuredClone(o);
@@ -89,9 +102,9 @@ function sampleErr(e) {
     case "sampling_disabled":
     case "not_declared":
     case "capability_disabled":
-      return "Claude isn't allowed on this page for you yet. Allow it from the page's permissions, then try again.";
+      return "Claude isn't connected. Start server.py, open the address it prints, then try again.";
     case "rate_limited":
-      return "You've hit your Claude usage limit for now. Try again a little later.";
+      return "The Claude API is limiting requests right now. Wait a minute, then try again.";
     case "prompt_too_large":
       return "That's too much text for one request. Shorten the source material and try again.";
     case "refused":
@@ -171,13 +184,8 @@ function md(src, visHtml) {
     if (/^\s*\|/.test(l)) {
       const rows = [];
       while (i < L.length && /^\s*\|/.test(L[i])) rows.push(L[i++]);
-      const cells = (r) =>
-        r
-          .trim()
-          .replace(/^\||\|$/g, "")
-          .split("|")
-          .map((c) => c.trim());
-      const body = rows.filter((r) => !/^\s*\|[\s:|-]+\|\s*$/.test(r));
+      const cells = mdCells,
+        body = rows.filter((r) => !isRule(r));
       out.push(
         `<table><thead><tr>${cells(body[0] || "")
           .map((c) => `<th>${inline(c)}</th>`)

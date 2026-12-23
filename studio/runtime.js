@@ -81,8 +81,14 @@ const Runtime = (() => {
     tabs?.postMessage({ path, data: copy });
     changed(path);
   }
+  // Pictures come over with the records that name them, so a piece made in one tab opens whole in another.
   if (tabs)
-    tabs.onmessage = ({ data: m }) => {
+    tabs.onmessage = async ({ data: m }) => {
+      await ready;
+      if (m.file) {
+        files.set(m.file, { ...m.rec, url: URL.createObjectURL(m.rec.blob) });
+        return;
+      }
       if (m.data === undefined) docs.delete(m.path);
       else docs.set(m.path, m.data);
       changed(m.path);
@@ -90,7 +96,13 @@ const Runtime = (() => {
 
   const snap = (path) => ({ id: path.slice(path.lastIndexOf("/") + 1), exists: docs.has(path), data: () => docs.get(path) });
   const doc = (path) => ({
-    get: async () => snap(path),
+    // Read from storage, in case another tab wrote to it a moment ago.
+    get: async () => {
+      const now = idb && (await done(idb.transaction("docs").objectStore("docs").get(path)));
+      if (now) docs.set(path, now);
+      else if (idb) docs.delete(path);
+      return snap(path);
+    },
     set: (data) => write(path, data),
     delete: () => write(path),
     update: async (part) => {
@@ -129,6 +141,7 @@ const Runtime = (() => {
         rec = { blob, at: Date.now() };
       await put("files", id, rec);
       files.set(id, { ...rec, url: URL.createObjectURL(blob) });
+      tabs?.postMessage({ file: id, rec });
       return { id, url: files.get(id).url };
     },
     url: (id) => files.get(id)?.url || "",
@@ -154,9 +167,10 @@ const Runtime = (() => {
     for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
     return btoa(s);
   };
-  async function claude(prompt, { modelTier, images, onText } = {}) {
+  async function claude(prompt, { modelTier, images, onText, signal } = {}) {
     const res = await fetch("/api/sample", {
       method: "POST",
+      signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         prompt,

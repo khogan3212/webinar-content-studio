@@ -49,10 +49,18 @@ First the finished copy in GitHub-flavored Markdown (no preamble, no notes to me
 ${copyShape(f, r)}${
     COPY_TABS[f.key]?.ask
       ? `
-SECTIONS: split the Markdown copy under two headings, each used once: "## ${COPY_TABS[f.key].image}" for every word that appears in the ${COPY_TABS[f.key].image === "Video copy" ? "video (script, on-screen words, narration)" : "images"}, and "## ${COPY_TABS[f.key].promo}" for everything published alongside it. Use ### for parts inside them.`
+SECTIONS: split the Markdown copy under two headings, each used once: "## ${COPY_TABS[f.key].image}" for every word that appears in the ${
+  COPY_TABS[f.key].image === "Video copy"
+    ? "video (script, on-screen words, narration)"
+    : "images"
+}, and "## ${COPY_TABS[f.key].promo}" for everything published alongside it. Use ### for parts inside them.`
       : ""
   }
-- headline: the words the visual leads with (up to 7 words; a stat card: the number as written; a quote: verbatim). sub: up to 10 words, or "" when the headline is enough. eyebrow: up to 3 words or "". cta: up to 3 words${f.kind === "doc" || f.key === "email" ? ' or ""' : ""}.
+- headline: the words the visual leads with (up to 7 words; a stat card: the number as written; a quote: verbatim). sub: up to 10 words, or "" when the headline is enough. eyebrow: up to 3 words or "". cta: up to 3 words${
+  f.kind === "doc" || f.key === "email"
+    ? ' or ""'
+    : ""
+}.
 - points: short items the visual shows (steps, beats, parts), each up to 6 words, or [].
 - The team approves the copy, and the visual says exactly that: wherever the copy spells out words for the visual (a headline, slide, scene, part, label or button), the JSON repeats them word for word. Never a shorter, longer or second version.`;
 }
@@ -116,12 +124,18 @@ function kindNotes0(f, r) {
     case "ad":
       return `This is an HTML5 display ad, and the same program makes its backup image. DURATION is 6 to 9 seconds. The last frame shows the logo, the message and the button at every size. Act out the approved storyboard in pictures before it. K.lib has small scenes for that (sceneRoute, sceneBrowser, sceneChart); draw them inside K.lib.windowFrame or on their own.`;
     case "video":
-      return `This is a ${r.len}-second video. Set DURATION = ${r.len}. Build it as scenes with K.at windows that follow the JSON scenes. The first words are readable by 1.2s, every scene stays long enough to read twice, and scenes change with a designed move, never a cut to an empty frame. The last 2.5 seconds are the end card: logo and call to action, holding still.${f.key === "demo" ? " Draw one believable planning window (a list of orders, a week board, a route) and a cursor that moves on eased paths and clicks. Point to the part that matters." : ""}`;
+      return `This is a ${r.len}-second video. Set DURATION = ${r.len}. Build it as scenes with K.at windows that follow the JSON scenes. The first words are readable by 1.2s, every scene stays long enough to read twice, and scenes change with a designed move, never a cut to an empty frame. The last 2.5 seconds are the end card: logo and call to action, holding still.${
+        f.key === "demo"
+          ? " Draw one believable planning window (a list of orders, a week board, a route) and a cursor that moves on eased paths and clicks. Point to the part that matters."
+          : ""
+      }`;
     case "carousel":
       return `This is a carousel. Set const SLIDES = <number of slides>. K.slide is the slide being drawn (0-based) and K.slides the count; each call paints one slide. Design the set as one swipe: carry shapes or a line across the right edge of slide k into the left edge of slide k+1 (draw in a shared strip with an x offset of -K.slide * K.W so they line up), keep a small series label and a k/n counter, cover first, CTA last.
 Each slide shows its own words as a different picture. Repeat the palette, the type and one recurring object so the set still reads as one, and leave no slide empty.`;
     case "frames":
-      return `This draws several frames: K.frame is the index and K.frameName the name (${f.frames.map((x, i) => `${i} ${x[0]} ${x[1]}`).join("; ")}). Each frame has its own job; they share one look.`;
+      return `This draws several frames: K.frame is the index and K.frameName the name (${
+        f.frames.map((x, i) => `${i} ${x[0]} ${x[1]}`).join("; ")
+      }). Each frame has its own job; they share one look.`;
     case "clip":
       return `This frames a talking-head video. K.video is the current video frame (an image to draw with ctx.drawImage or K.cover, or null before it starts), K.vt seconds into the clip, K.cue the caption text being spoken now (or ""), K.clip = {intro, dur, outro} in seconds (the video plays from K.clip.intro to K.clip.intro + K.clip.dur), K.speaker the name. Set const DURATION = ${((r.clipDur || 20) + 4.8).toFixed(1)}; (intro 1.6s, the video, outro 3.2s). Intro: the hook builds before the video starts. During the video: the speaker framed big in a card, captions in a band outside the video frame, the checklist ticking off over time, a name tag outside the face area. Outro (last 3s): the end card with the CTA. NEVER draw text, labels, notes or shapes over the speaker's face: keep overlays outside the video card.`;
     case "doc":
@@ -161,7 +175,13 @@ ${job.fig ? figContext(job) : String(job.copy).slice(0, lean ? 1200 : 5000)}
 # PHOTO
 ${job.fig ? "No photo: this is a drawn picture." : photoSection(f, job)}
 
-${job.req.refs?.length && !ref ? `# REFERENCES FROM THE TEAM (attached images after any others)\nThe teammate shared these as references: ${job.req.refs.map((n) => allPhotos()[n]?.desc || "an image").join("; ")}. Take the cue they point to (mood, layout idea, subject), but keep Northwind's brand, palette and type.\n\n` : ""}# THE COMPONENT LIBRARY (K.lib)
+${
+  job.req.refs?.length && !ref
+    ? `# REFERENCES FROM THE TEAM (attached images after any others)\nThe teammate shared these as references: ${
+      job.req.refs.map((n) => allPhotos()[n]?.desc || "an image").join("; ")
+    }. Take the cue they point to (mood, layout idea, subject), but keep Northwind's brand, palette and type.\n\n`
+    : ""
+}# THE COMPONENT LIBRARY (K.lib)
 ${compCatalog(lean ? usedComps(job.groups[g]?.code || "") : null)}
 
 ${
@@ -180,7 +200,13 @@ Choose the chart or diagram form that makes this one point clearest, and draw it
         : `# MAKE IT NEW
 This team doesn't want templates. Start from an idea taken from this message: a visual metaphor, a diagram of the mechanism, a small scene, a typographic move or a product moment. Invent the composition and the components (shapes, marks, line work, diagrams, UI, illustrations) for this piece. The art direction from the writer: ${job.brief.art || "(none)"}.
 A nudge, use it only if it suits the message: ${nudge}.
-This piece's variation recipe (so the library never repeats itself; follow it unless it fights the message): ground ${recipe.ground}; accent ${recipe.accent}; composition ${recipe.comp}; start from ${recipe.parts.map((n) => "K.lib." + n).join(" and ")} and make them look new.${used.length ? `\nConcepts the team made recently (do something different): ${used.slice(0, 6).join("; ")}.` : ""}${
+This piece's variation recipe (so the library never repeats itself; follow it unless it fights the message): ground ${recipe.ground}; accent ${recipe.accent}; composition ${recipe.comp}; start from ${
+  recipe.parts.map((n) => "K.lib." + n).join(" and ")
+} and make them look new.${
+  used.length
+    ? `\nConcepts the team made recently (do something different): ${used.slice(0, 6).join("; ")}.`
+    : ""
+}${
             remix(job).length
               ? `\n\n# PAST DESIGNS YOU MAY REMIX\nThese shipped before for the same kind of piece. Borrow a technique or a part if it helps (better: it may already be in K.lib), but change the idea, the composition and the colours. Never copy one.\n${remix(
                   job,
@@ -246,7 +272,11 @@ function photoSection(f, job) {
     named = /\bphotos?\s*#?\d+/i.test(plan);
   if (!ph.length || (!named && !["carousel", "frames"].includes(f.kind)))
     return main || "No photo for this piece: K.photo() returns null. Draw everything.";
-  return `${main}${main ? "\n" : ""}K.photo(n) returns photo n from the team's library, so ${f.kind === "carousel" ? "each slide can have its own picture" : "each frame can have its own picture"}.${named ? " The plan above names the photos to use: use exactly those numbers." : " Use them only where a photo helps the slide's idea."} Crop each with intent and keep text off faces.
+  return `${main}${main ? "\n" : ""}K.photo(n) returns photo n from the team's library, so ${f.kind === "carousel" ? "each slide can have its own picture" : "each frame can have its own picture"}.${
+    named
+      ? " The plan above names the photos to use: use exactly those numbers."
+      : " Use them only where a photo helps the slide's idea."
+  } Crop each with intent and keep text off faces.
 ${ph.map((p, i) => `${i}: ${p.desc}`).join("\n")}`;
 }
 
@@ -271,7 +301,11 @@ function visualWords(job) {
 }
 
 function critiquePrompt(f, job, g, shots, warn) {
-  return `You are a senior brand designer and motion designer reviewing ${job.fig ? `a figure inside a Northwind ${f.label}` : `a Northwind ${f.label}`} before it ships. Attached: ${shots.map((s) => s.label).join("; ")}.
+  return `You are a senior brand designer and motion designer reviewing ${
+    job.fig
+      ? `a figure inside a Northwind ${f.label}`
+      : `a Northwind ${f.label}`
+  } before it ships. Attached: ${shots.map((s) => s.label).join("; ")}.
 
 # BRAND VISUAL IDENTITY
 ${BRAND.visual}
@@ -279,10 +313,18 @@ ${BRAND.visual}
 # ${job.fig ? "WHAT THE FIGURE SHOWS" : "APPROVED WORDS"}
 ${JSON.stringify(drawWords(job, g))}
 ${lockedText(job, g)}${job.fig ? `\n# THE COPY IT SITS IN (labels and numbers must match it)\n${String(job.copy).slice(0, 30000)}\n` : ""}
-${job.fig ? figLook(job) + (job.fmt === "deck" ? "\n- If it has a headline, tagline, sentence, logo or button, or a card or border around it, the verdict is revise." : "\n- If it has a headline, tagline, logo, button, card or coloured background, the verdict is revise.") : CRAFT}
+${
+  job.fig
+    ? figLook(job) + (job.fmt === "deck" ? "\n- If it has a headline, tagline, sentence, logo or button, or a card or border around it, the verdict is revise." : "\n- If it has a headline, tagline, logo, button, card or coloured background, the verdict is revise.")
+    : CRAFT
+}
 ${standardFor(f, job)}
 ${lessonsBlock(f, "flag and fix anything that breaks one")}
-${job.house ? `# THIS IS A HOUSE STYLE\nThe team's tested house style "${styleOf(f, job.house)?.name || job.house}". Its layout, colours, components and motion are approved: fix only the measured problems below and plain mistakes in the words, with the smallest change. Never restyle or recompose it.\n\n` : ""}# MEASURED PROBLEMS (from the renderer; each must be fixed)
+${
+  job.house
+    ? `# THIS IS A HOUSE STYLE\nThe team's tested house style "${styleOf(f, job.house)?.name || job.house}". Its layout, colours, components and motion are approved: fix only the measured problems below and plain mistakes in the words, with the smallest change. Never restyle or recompose it.\n\n`
+    : ""
+}# MEASURED PROBLEMS (from the renderer; each must be fixed)
 ${warn.length ? warn.map((w) => "- " + w).join("\n") : "(none found)"}
 
 # THE PROGRAM THAT DREW THEM
@@ -292,7 +334,11 @@ ${job.groups[g].code}
 
 ${kitDoc()}
 
-Review it honestly: legibility and contrast, hierarchy, colour, composition and freshness, text fit, small sizes, faces, motion (mid-animation frame), words matching the approved copy.${job.brief?.photo != null ? " This piece uses a photo the team or the brief chose: keep it, never suggest dropping it. Check the crop, and that no words or tint sit on it." : ""}
+Review it honestly: legibility and contrast, hierarchy, colour, composition and freshness, text fit, small sizes, faces, motion (mid-animation frame), words matching the approved copy.${
+  job.brief?.photo != null
+    ? " This piece uses a photo the team or the brief chose: keep it, never suggest dropping it. Check the crop, and that no words or tint sit on it."
+    : ""
+}
 Answer with a \`\`\`json block: {"verdict":"ship" or "revise","caught":["each real problem, short"],"fixed":["what you changed, short"]}
 If the verdict is revise, follow it with the complete corrected program in one \`\`\`js block (keep the concept; fix the problems).`;
 }

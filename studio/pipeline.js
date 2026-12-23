@@ -51,12 +51,37 @@ function done(s, state = "done", text) {
 
 async function ask(prompt, opt = {}) {
   if (!sample) throw { code: "not_granted" };
-  const o = { modelTier: opt.tier || "complex", cache: false };
+  const { signal } = stopper,
+    o = { modelTier: opt.tier || "complex", cache: false, signal };
+  if (signal.aborted) throw ownErr("Stopped.", "cancelled");
   if (opt.images?.length && canImages) o.images = opt.images;
   if (opt.onText) o.onText = opt.onText;
   if (sample.offline) Object.assign(o, { task: opt.task, data: opt.data || {} });
-  const res = await sample(prompt, o);
-  return String(res?.text || "");
+  let onStop;
+  const stopped = new Promise((_, no) => {
+    onStop = () => no(ownErr("Stopped.", "cancelled"));
+    signal.addEventListener("abort", onStop);
+  });
+  try {
+    const res = await Promise.race([sample(prompt, o), stopped]);
+    return String(res?.text || "");
+  } finally {
+    signal.removeEventListener("abort", onStop);
+  }
+}
+
+// Stop ends every model call in flight and refuses new ones until the work that was running has wound down.
+let stopper = new AbortController();
+const working = () => st.talking || st.jobs.some((j) => j.busy || !j.finished);
+
+function stopWork() {
+  st.queue = [];
+  stopper.abort();
+  syncComposer();
+}
+
+function stopReset() {
+  if (stopper.signal.aborted && !working()) stopper = new AbortController();
 }
 
 const cleanCopy = (job, t) =>
@@ -113,6 +138,9 @@ async function syncWords(job, clipToo) {
         b[k] = v[k].map((x, i) => ({ ...(b[k][i] || {}), ...x }));
     for (const k of ["quote", "promo"]) if (o[k] && v[k] && typeof v[k] === "object") b[k] = { ...b[k], ...v[k] };
     await liftWords(job);
+    const stale = staleWords(job);
+    if (stale.length)
+      throw ownErr(`I couldn't tell what \u201c${stale[0]}\u201d should say now. Tell me in the chat, for example: change \u201cold words\u201d to \u201cnew words\u201d.`, "words");
     job.wordsSig = docSig(job);
     done(s, "done", "Using your edited copy");
     return moved();
@@ -153,7 +181,7 @@ async function designApproved(job, b0) {
     else
       say(
         "ai",
-        `${job.title.replace(/[.?!]+$/, "")} is designed: ${job.req.sizes.join(", ")}. Tell me what to change, or ask for another piece.`,
+        `${job.title.replace(/[.?!]+$/, "")} is designed: ${job.req.sizes.join(", ")}.${cutShort()} Tell me what to change, or ask for another piece.`,
         job,
       );
   } catch (e) {
@@ -383,7 +411,9 @@ async function storeImages(job) {
       G.imgs = imgs;
       G.his = Object.keys(his).length ? his : null;
       G.imgSig = sig;
-    } catch {}
+    } catch (e) {
+      console.warn("The pictures aren't stored, so they're drawn again next time:", e);
+    }
   }
 }
 
@@ -411,7 +441,9 @@ async function renderGroup(job, g, check) {
         try {
           show = (await G.prog.render(W, H, { as: "png", scale: 2, extra: X, t })).blob;
           (job.his ||= {})[key(it)] = show;
-        } catch {}
+        } catch (e) {
+          console.warn("No double-size preview:", e);
+        }
       }
       const old = job.urls?.[key(it)];
       if (old?.startsWith("blob:")) URL.revokeObjectURL(old);
@@ -444,7 +476,9 @@ async function renderGroup(job, g, check) {
         warn.push(
           `${it0.label}: the end frame holds still for only ${r1(Math.max(0, tm.dur - tm.still))}s; finish every entrance by ${r1(tm.dur - DS.hold)}s and hold the last ${DS.hold}s (a tiny loop like a blinking cursor is fine; anything moving over 1% of the frame is not)`,
         );
-    } catch {}
+    } catch (e) {
+      console.warn("The animation's timing wasn't checked:", e);
+    }
 
   if (check && job.fmt === "demo" && it0 && G.prog.dur > 1)
     try {
@@ -454,7 +488,9 @@ async function renderGroup(job, g, check) {
         warn.push(
           `${it0.label}: the picture goes blank at ${tm.blank.join("s, ")}s; when the scene changes, draw the last frame of the old scene and fade the new one in over it (about 0.5s), never an empty frame`,
         );
-    } catch {}
+    } catch (e) {
+      console.warn("The animation's timing wasn't checked:", e);
+    }
   G.warn = warn;
   return warn;
 }
@@ -529,7 +565,9 @@ async function slideSheets(job, items) {
           x.drawImage(bm, k * (w + gap), 0, w, h);
           bm.close?.();
           n++;
-        } catch {}
+        } catch (e) {
+          console.warn("A slide is missing from the side-by-side check:", e);
+        }
       if (n)
         out.push({
           blob: await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.92)),
@@ -559,7 +597,9 @@ async function critique(job, g) {
         X = extrasFor(job, g, items[0].z, items[0].i);
       const r = await G.prog.render(W, H, { as: "png", t: G.prog.dur * 0.3, extra: X });
       shots.push({ blob: r.blob, label: `mid-animation frame at ${(G.prog.dur * 0.3).toFixed(1)}s, ${items[0].label}` });
-    } catch {}
+    } catch (e) {
+      console.warn("No mid-animation frame to check:", e);
+    }
   }
   try {
     const text = await ask(critiquePrompt(f, job, g, shots, G.warn || []), {
@@ -608,7 +648,9 @@ async function refBlobs(job) {
     if (!p) continue;
     try {
       out.push(p.blob || (await (await fetch(p.url)).blob()));
-    } catch {}
+    } catch (e) {
+      console.warn("A reference picture couldn't be read:", e);
+    }
   }
   return out.slice(0, 4);
 }
@@ -722,15 +764,17 @@ async function buildVisuals(job) {
 
 function snapshot(job, note) {
   job.versions.push({
+    id: uidOf(),
     at: Date.now(),
     note,
     copy: job.copy,
     ...(job.wordsSig != null ? { wordsSig: job.wordsSig } : {}),
     brief: JSON.parse(JSON.stringify(job.brief)),
+    sizes: Object.fromEntries(Object.entries(job.groups).map(([g, G]) => [g, [...G.sizes]])),
     codes: Object.fromEntries(
       Object.entries(job.groups)
         .filter(([, G]) => G.code)
-        .map(([g, G]) => [g, { code: G.code, concept: G.concept || "", sizes: G.sizes }]),
+        .map(([g, G]) => [g, { code: G.code, concept: G.concept || "", sizes: [...G.sizes] }]),
     ),
   });
   if (job.versions.length > 12) job.versions.splice(1, 1);
@@ -738,6 +782,8 @@ function snapshot(job, note) {
 }
 
 // What the "ready" message says about the files a piece comes with.
+const cutShort = () => (stopper.signal.aborted ? " You stopped it before the last checks, so look it over first." : "");
+
 function readyNote(job) {
   const f = FMT[job.fmt];
   if (job.fmt === "deck")
@@ -780,7 +826,11 @@ async function create(r) {
       await persist(job);
       say(
         "ai",
-        `The copy for ${job.title} is ready to check. Change anything here or with Edit. When it's right, click \u201cApprove copy and design\u201d and I'll draw ${job.req.sizes.length > 1 ? `all ${job.req.sizes.length} sizes` : "it"}.`,
+        `The copy for ${job.title} is ready to check. Change anything here or with Edit. When it's right, click \u201cApprove copy and design\u201d and I'll draw ${
+          job.req.sizes.length > 1
+            ? `all ${job.req.sizes.length} sizes`
+            : "it"
+        }.`,
         job,
       );
       return;
@@ -806,7 +856,7 @@ async function create(r) {
     else
       say(
         "ai",
-        `${job.title.replace(/[.?!]+$/, "")} is ready${readyNote(job)}. Tell me what to change, or ask for another piece.`,
+        `${job.title.replace(/[.?!]+$/, "")} is ready${readyNote(job)}.${cutShort()} Tell me what to change, or ask for another piece.`,
         job,
       );
   } catch (e) {

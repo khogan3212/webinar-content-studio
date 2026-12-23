@@ -298,9 +298,9 @@ const SampleDesigns = (() => {
       { art: "map", ground: "pine", idea: "A route draws itself across a small map" },
     ],
     window: [
-      { art: "dial", ground: "chalk", idea: "Two hours filled in on a clock face" },
-      { art: "shop", ground: "pine", idea: "A shop front that keeps its promises" },
       { art: "dial", ground: "pine", idea: "A lit clock in a dark frame, with two hours picked out" },
+      { art: "shop", ground: "pine", idea: "A shop front that keeps its promises" },
+      { art: "dial", ground: "chalk", idea: "Two hours filled in on a clock face" },
     ],
     result: [
       { art: "parcels", ground: "pine", idea: "Fourteen parcels above five, counted one for one" },

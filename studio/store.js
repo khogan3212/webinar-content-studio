@@ -57,7 +57,7 @@ const saveErr = (e) =>
   e?.code === "invalid_argument"
     ? "the piece is too big for one library record"
     : e?.code === "quota_exceeded"
-      ? `the team library is full (${String(e.message || "").slice(0, 80)}); delete old pieces to make room`
+      ? `the library is full (${String(e.message || "").slice(0, 80)}); delete old pieces to make room`
       : ["revoked", "not_granted", "capability_disabled", "capability_removed"].includes(e?.code)
         ? "the library isn't available in this browser"
         : `the library didn't answer (${String(e?.message || e?.code || "no reason given").slice(0, 80)})`;
@@ -111,6 +111,69 @@ async function groupsForDb(job) {
   return out;
 }
 
+const versionKey = (v) => v.id || `${v.at}|${v.note}`,
+  codeRefs = (d) =>
+    new Map(
+      [...Object.values(d.groups || {}), ...(d.versions || []).flatMap((v) => Object.values(v.codes || {}))]
+        .filter((c) => c.codeAt)
+        .map((c) => [c.codeAt, c.codeParts || 1]),
+    );
+
+// Two tabs can have the same piece open. If another one saved since this tab last did, take in the versions it made and
+// answer with how many. This tab's work stays the current version.
+async function mergeSaved(job) {
+  const got = await dbTry(() => db.doc(`creations/${job.id}`).get()),
+    d = got.exists === false ? null : thaw(got.data());
+  if (!d || (d.rev || "") === (job.rev || "")) return 0;
+  const refs = codeRefs(d),
+    current = job.versions[job.ver],
+    have = new Set(job.versions.map(versionKey)),
+    theirs = (d.versions || []).filter((v) => !have.has(versionKey(v)));
+  job.codeSaved = refs;
+  // A version whose design was let go by the other tab, and was never opened here, can't be shown any more.
+  const whole = (v) => Object.values(v.codes || {}).every((c) => c.code || !c.codeAt || refs.has(c.codeAt));
+  job.versions = [...job.versions.filter((v) => v !== current && whole(v)), ...theirs].sort((a, b) => a.at - b.at);
+  if (current) job.versions.push(current);
+  while (job.versions.length > 12) job.versions.splice(1, 1);
+  job.ver = job.versions.length - 1;
+  return theirs.length;
+}
+
+// Writes the record and the design code it points to, then deletes code that nothing points to any more.
+async function writePiece(job, data) {
+  data.groups = await groupsForDb(job);
+  data.versions = [];
+  for (const v of job.versions) {
+    const codes = {};
+    for (const [g, c] of Object.entries(v.codes || {}))
+      if (c.code) {
+        const h = await putCode(job, c.code);
+        codes[g] = { ...c, code: "", codeAt: h, codeParts: job.codeSaved.get(h) };
+      } else codes[g] = { ...c };
+    data.versions.push({ ...v, codes });
+  }
+
+  while (bytesOf(data) > REC_MAX && data.versions.length > 1) data.versions = data.versions.slice(1);
+  if (bytesOf(data) > REC_MAX) {
+    data.chat = data.chat.slice(-8).map((m) => ({ ...m, text: String(m.text || "").slice(0, 600) }));
+    data.req = { ...data.req, source: String(data.req.source || "").slice(0, 4000) };
+  }
+  if (bytesOf(data) > REC_MAX) throw Object.assign(new Error("too big"), { code: "invalid_argument" });
+  data.rev = uidOf();
+  await dbTry(() => db.doc(`creations/${job.id}`).set(data));
+  job.rev = data.rev;
+
+  const used = codeRefs(data);
+  for (const [h, n] of [...(job.codeSaved || new Map())])
+    if (!used.has(h)) {
+      job.codeSaved.delete(h);
+      for (let i = 0; i < n; i++)
+        db.doc(`creations/${job.id}/code/${i ? `${h}.${i}` : h}`)
+          .delete()
+          .catch(() => {});
+    }
+}
+
 async function persist(job) {
   if (!db) return;
   await storeImages(job);
@@ -155,52 +218,33 @@ async function persist(job) {
     at: job.at,
     updatedAt: Date.now(),
   };
+  let merged = 0;
   try {
-    data.groups = await groupsForDb(job);
-    data.versions = [];
-    for (const v of job.versions) {
-      const codes = {};
-      for (const [g, c] of Object.entries(v.codes || {}))
-        if (c.code) {
-          const h = await putCode(job, c.code);
-          codes[g] = { ...c, code: "", codeAt: h, codeParts: job.codeSaved.get(h) };
-        } else codes[g] = { ...c };
-      data.versions.push({ ...v, codes });
-    }
-
-    while (bytesOf(data) > REC_MAX && data.versions.length > 1) data.versions = data.versions.slice(1);
-    if (bytesOf(data) > REC_MAX) {
-      data.chat = data.chat.slice(-8).map((m) => ({ ...m, text: String(m.text || "").slice(0, 600) }));
-      data.req = { ...data.req, source: String(data.req.source || "").slice(0, 4000) };
-    }
-    if (bytesOf(data) > REC_MAX) throw Object.assign(new Error("too big"), { code: "invalid_argument" });
-    await dbTry(() => db.doc(`creations/${job.id}`).set(data));
+    await withLock(`studio-piece-${job.id}`, async () => {
+      merged = await mergeSaved(job);
+      return writePiece(job, data);
+    });
     job.saved = true;
     const told = job.saveErr;
     job.saveErr = null;
-    if (told) say("ai", "Saved to the team library now.", job);
+    if (told) say("ai", "Saved to the library now.", job);
     paint();
 
-    const used = new Set(
-      [...Object.values(data.groups), ...data.versions.flatMap((v) => Object.values(v.codes || {}))]
-        .map((c) => c.codeAt)
-        .filter(Boolean),
-    );
-    for (const [h, n] of [...(job.codeSaved || new Map())])
-      if (!used.has(h)) {
-        job.codeSaved.delete(h);
-        for (let i = 0; i < n; i++)
-          db.doc(`creations/${job.id}/code/${i ? `${h}.${i}` : h}`)
-            .delete()
-            .catch(() => {});
-      }
+    if (merged)
+      say(
+        "ai",
+        `This piece was also changed in another tab, so I kept both. What you see here is the current version, and the other tab's ${
+          merged > 1 ? `${merged} versions are` : "version is"
+        } in the version list.`,
+        job,
+      );
     return true;
   } catch (e) {
     const why = saveErr(e);
     if (job.saveErr !== why)
       say(
         "ai",
-        `This version isn't saved to the team library: ${why}. It's still open here, and I'll try again on the next save.`,
+        `This version isn't saved to the library: ${why}. It's still open here, and I'll try again on the next save.`,
         job,
       );
     job.saveErr = why;
@@ -236,6 +280,7 @@ async function openSaved(id) {
     opening: true,
   });
   job.ver = job.versions.length - 1;
+  job.rev = d.rev;
   job.house = d.house || null;
   job.doc = d.doc || null;
   job.from = d.from || "";
@@ -264,13 +309,13 @@ async function openSaved(id) {
   if (job.brief.photoUrl) {
     let i = allPhotos().findIndex((p) => p.url === job.brief.photoUrl);
     if (i < 0) {
-      st.uploads.push({ desc: job.brief.photoDesc || "A photo the team uploaded", url: job.brief.photoUrl, kept: true });
+      st.uploads.push({ desc: job.brief.photoDesc || "An uploaded photo", url: job.brief.photoUrl, kept: true });
       i = allPhotos().length - 1;
     }
     job.brief.photo = i;
   }
   await loadPhotos();
-  job.codeSaved = new Map();
+  job.codeSaved = codeRefs(d);
   for (const G0 of Object.values(d.groups || {}))
     if (G0.codeAt && !G0.code) {
       try {
@@ -279,9 +324,6 @@ async function openSaved(id) {
         G0.err = String(e.message || e);
       }
     }
-  for (const v of d.versions || [])
-    for (const c of Object.values(v.codes || {})) if (c.codeAt) job.codeSaved.set(c.codeAt, c.codeParts || 1);
-  for (const G0 of Object.values(d.groups || {})) if (G0.codeAt) job.codeSaved.set(G0.codeAt, G0.codeParts || 1);
   for (const [g, G0] of Object.entries(d.groups || {})) {
     const G = (job.groups[g] = {
       sizes: G0.sizes,
@@ -299,7 +341,7 @@ async function openSaved(id) {
           stored =
             G0.imgs &&
             G0.imgSig === imgSig(job, g) &&
-            items.every((it) => G0.imgs[key(it)] && (G0.his?.[key(it)] || Math.max(...sizeWH(it.z)) > 1200));
+            items.every((it) => assets?.url(G0.imgs[key(it)]) && (G0.his?.[key(it)] || Math.max(...sizeWH(it.z)) > 1200));
         if (stored) {
           G.imgs = G0.imgs;
           G.his = G0.his || null;
@@ -326,7 +368,9 @@ async function openSaved(id) {
           thumb: leadPic(job.fmt, job.groups) || job.clipThumb || job.doc?.thumbs?.[0] || null,
         }),
       );
-    } catch {}
+    } catch (e) {
+      console.warn("Couldn't store the redrawn pictures:", e); // They're drawn again the next time it opens.
+    }
   }
   job.busy = false;
   job.opening = false;
@@ -343,6 +387,23 @@ const BUILD_OLD = 864e5,
 
 let buildSaving = Promise.resolve();
 
+// Each tab holds a lock with its own name for as long as it is open, so another tab can tell whether the one that was
+// building a piece is still there. Without locks, a build counts as abandoned once its heartbeat stops.
+const buildLock = (id) => `studio-tab-${id}`,
+  canLock = !!globalThis.navigator?.locks,
+  tabHeld = !canLock
+    ? Promise.resolve()
+    : new Promise((held) =>
+        navigator.locks.request(buildLock(BUILD_ID), () => {
+          held();
+          return new Promise(() => {});
+        }),
+      );
+
+async function openTabs() {
+  return canLock ? new Set((await navigator.locks.query()).held.map((l) => l.name)) : null;
+}
+
 async function storedBuilds() {
   const q = await db.doc("builds/" + uid).get(),
     d = q.exists === false ? null : thaw(typeof q.data === "function" ? q.data() : q.data);
@@ -351,19 +412,22 @@ async function storedBuilds() {
     .map((b) => ({ ...b, inst: b.inst || d.inst || "", beat: b.beat || d.beat || 0 }));
 }
 
+async function writeBuilds() {
+  const mine = new Set(st.builds.map((b) => b.id)),
+    others = (await storedBuilds()).filter((b) => b.inst !== BUILD_ID && !mine.has(b.id));
+  await db.doc("builds/" + uid).set({
+    list: [...others, ...JSON.parse(JSON.stringify(st.builds)).map((b) => ({ ...b, inst: BUILD_ID, beat: Date.now() }))],
+    at: Date.now(),
+  });
+}
+
 function saveBuilds() {
   if (!db || !uid) return Promise.resolve();
   saveBuilds.at = Date.now();
   return (buildSaving = buildSaving
-    .then(async () => {
-      const mine = new Set(st.builds.map((b) => b.id)),
-        others = (await storedBuilds()).filter((b) => b.inst !== BUILD_ID && !mine.has(b.id));
-      await db.doc("builds/" + uid).set({
-        list: [...others, ...JSON.parse(JSON.stringify(st.builds)).map((b) => ({ ...b, inst: BUILD_ID, beat: Date.now() }))],
-        at: Date.now(),
-      });
-    })
-    .catch(() => {}));
+    .then(() => tabHeld)
+    .then(() => withLock("studio-builds", writeBuilds))
+    .catch((e) => console.warn("Unfinished work won't resume after a reload:", e)));
 }
 
 saveBuilds.beat = () => {
@@ -390,36 +454,40 @@ const canResume = (r) => r && FMT[r.fmt] && FMT[r.fmt].kind !== "clip";
 async function resumeBuilds() {
   if (!db || !uid || !sample || resumeBuilds.ran) return;
   resumeBuilds.ran = true;
-  let all = [];
+  await tabHeld;
+  let list = [],
+    waiting = false;
   try {
-    all = (await storedBuilds()).filter((b) => b.inst !== BUILD_ID && !st.builds.some((y) => y.id === b.id));
-  } catch {}
-  if (!all.length) return;
-  const live = (b) => Date.now() - (b.beat || 0) < BUILD_STALE;
-  if (all.some(live))
-    setTimeout(() => {
-      resumeBuilds.ran = false;
-      resumeBuilds();
-    }, BUILD_STALE);
-  const left = all.filter((b) => !live(b));
-  left.filter((b) => (b.tries || 0) >= 2).forEach((b) => buildGone.add(b.id));
-  let list = left.filter((b) => (b.tries || 0) < 2).map((b) => ({ ...b, tries: (b.tries || 0) + 1 }));
-  if (!list.length) {
-    if (left.length) saveBuilds();
-    return;
-  }
-  st.builds.push(...list);
-  await saveBuilds();
-
-  await new Promise((r) => setTimeout(r, resumeBuilds.settle ?? 2500));
-  try {
-    const own = new Map((await storedBuilds()).map((b) => [b.id, b.inst]));
-    const lost = list.filter((b) => own.has(b.id) && own.get(b.id) !== BUILD_ID);
-    if (lost.length) {
+    // Two tabs opened at once take turns here, so only one of them picks a piece up.
+    await withLock("studio-builds", async () => {
+      const open = await openTabs(),
+        all = (await storedBuilds()).filter((b) => b.inst !== BUILD_ID && !st.builds.some((y) => y.id === b.id)),
+        live = (b) => (open ? open.has(buildLock(b.inst)) : Date.now() - (b.beat || 0) < BUILD_STALE),
+        left = all.filter((b) => !live(b));
+      waiting = all.some(live);
+      left.filter((b) => (b.tries || 0) >= 2).forEach((b) => buildGone.add(b.id));
+      list = left.filter((b) => (b.tries || 0) < 2).map((b) => ({ ...b, tries: (b.tries || 0) + 1 }));
+      st.builds.push(...list);
+      if (left.length) await writeBuilds();
+    });
+    if (list.length && !canLock) {
+      await sleep(2500);
+      const own = new Map((await storedBuilds()).map((b) => [b.id, b.inst])),
+        lost = list.filter((b) => own.has(b.id) && own.get(b.id) !== BUILD_ID);
       st.builds = st.builds.filter((b) => !lost.includes(b));
       list = list.filter((b) => !lost.includes(b));
     }
-  } catch {}
+  } catch (e) {
+    console.warn("Couldn't look for unfinished pieces:", e);
+  }
+  if (waiting)
+    setTimeout(
+      () => {
+        resumeBuilds.ran = false;
+        resumeBuilds();
+      },
+      canLock ? 3000 : BUILD_STALE,
+    );
   if (!list.length) return;
   while (isBusy()) await new Promise((r) => setTimeout(r, 500));
   say("ai", `Picking up where you left off: ${list.length === 1 ? "1 piece" : `${list.length} pieces`} to finish.`);

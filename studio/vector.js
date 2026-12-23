@@ -458,7 +458,11 @@ class SvgCtx {
     const size = +(Number(f[3] || 10) * this.sc()).toFixed(2),
       anchor = this.textAlign === "center" ? "middle" : this.textAlign === "right" || this.textAlign === "end" ? "end" : "start";
     this.emit(
-      `<text x="${px}" y="${py}" font-family="${esc(f[4] || "sans-serif")}" font-size="${size}" font-weight="${f[2] || 400}"${anchor !== "start" ? ` text-anchor="${anchor}"` : ""} fill="${col}"${op < 1 ? ` fill-opacity="${op}"` : ""}${this.clipAttr()} xml:space="preserve">${esc(t)}</text>`,
+      `<text x="${px}" y="${py}" font-family="${esc(f[4] || "sans-serif")}" font-size="${size}" font-weight="${f[2] || 400}"${
+        anchor !== "start"
+          ? ` text-anchor="${anchor}"`
+          : ""
+      } fill="${col}"${op < 1 ? ` fill-opacity="${op}"` : ""}${this.clipAttr()} xml:space="preserve">${esc(t)}</text>`,
     );
   }
   strokeText(t, x, y) {
@@ -519,17 +523,29 @@ class SvgCtx {
     if (this.rotated() || ma <= 0 || Math.abs(ma - md) > Math.abs(ma) * 1e-3) {
       this.emit(
         this.clipWrap(
-          `<image x="${+dx.toFixed(2)}" y="${+dy.toFixed(2)}" width="${+dw.toFixed(2)}" height="${+dh.toFixed(2)}" transform="matrix(${this.m.map((v) => +v.toFixed(4)).join(" ")})" href="${href}" preserveAspectRatio="none"${this.globalAlpha < 1 ? ` opacity="${+this.globalAlpha.toFixed(3)}"` : ""}/>`,
+          `<image x="${+dx.toFixed(2)}" y="${+dy.toFixed(2)}" width="${+dw.toFixed(2)}" height="${+dh.toFixed(2)}" transform="matrix(${this.m.map((v) => +v.toFixed(4)).join(" ")})" href="${href}" preserveAspectRatio="none"${
+            this.globalAlpha < 1
+              ? ` opacity="${+this.globalAlpha.toFixed(3)}"`
+              : ""
+          }/>`,
         ),
       );
       return;
     }
     this.emit(
-      `<image x="${px}" y="${py}" width="${cw}" height="${ch}" href="${href}" preserveAspectRatio="none"${this.globalAlpha < 1 ? ` opacity="${+this.globalAlpha.toFixed(3)}"` : ""}${this.clipAttr()}/>`,
+      `<image x="${px}" y="${py}" width="${cw}" height="${ch}" href="${href}" preserveAspectRatio="none"${
+        this.globalAlpha < 1
+          ? ` opacity="${+this.globalAlpha.toFixed(3)}"`
+          : ""
+      }${this.clipAttr()}/>`,
     );
   }
   toSVG() {
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${this.W}" height="${this.H}" viewBox="0 0 ${this.W} ${this.H}">${this.defs.length ? `<defs>${this.defs.join("")}</defs>` : ""}${this.out.join("")}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${this.W}" height="${this.H}" viewBox="0 0 ${this.W} ${this.H}">${
+      this.defs.length
+        ? `<defs>${this.defs.join("")}</defs>`
+        : ""
+    }${this.out.join("")}</svg>`;
   }
 }
 

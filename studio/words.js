@@ -14,17 +14,17 @@ function tableWords(job) {
     plain = (x) =>
       String(x || "")
         .replace(/<br\s*\/?>/gi, " ")
-        .replace(/\\\|/g, "|")
         .replace(/\*\*|__|`/g, "")
         .replace(/\s+/g, " ")
         .trim();
 
   const parts = stat ? job.copy.split(/^\s*(?:\*\*)?PLATFORM:|^#{1,4}\s+Ad copy\b/im) : [job.copy];
-  for (const l of (parts.find((x) => /^\s*\|\s*\**\s*headline\b/im.test(x)) || "").split("\n")) {
-    const m = l.match(
-      /^\s*\|\s*\**\s*(headline|body|supporting line|supporting text|cta|button|eyebrow)(?: button| text)?\s*\**\s*\|\s*((?:\\\||[^|])*?)\s*(?:\||$)/i,
-    );
-    if (!m) continue;
+  for (const l of wholeCells(parts.find((x) => /^\s*\|\s*\**\s*headline\b/im.test(x)) || "").split("\n")) {
+    const cells = /^\s*\|/.test(l) ? mdCells(l) : [],
+      m = (cells[0] || "").match(
+        /^\**\s*(headline|body|supporting line|supporting text|cta|button|eyebrow)(?: button| text)?\s*\**$/i,
+      );
+    if (!m || cells.length < 2) continue;
     const k = {
         headline: "headline",
         body: "sub",
@@ -34,7 +34,7 @@ function tableWords(job) {
         button: "cta",
         eyebrow: "eyebrow",
       }[m[1].toLowerCase()],
-      v = plain(m[2]);
+      v = plain(cells[1]);
     if (!(k in out)) out[k] = /^(none|n\/a|-+)?$/i.test(v) ? "" : v;
   }
   if (!out.headline) return false;
@@ -51,6 +51,60 @@ function drawWords(job, g) {
   if (!job.fig && g === "cover") return { headline: o.headline, eyebrow: o.eyebrow || "" };
   if (!job.fig && FMT[job.fmt].kind === "ad") delete o.points;
   return o;
+}
+
+// A pipe typed into an ad table without its backslash splits the words over two cells. Put them back together.
+function wholeCells(copy) {
+  let head = null;
+  return copy
+    .split("\n")
+    .map((l) => {
+      if (!/^\s*\|/.test(l)) {
+        head = null;
+        return l;
+      }
+      const c = mdCells(l);
+      if (!head) {
+        head = c;
+        return l;
+      }
+      if (!/^field$/i.test(head[0]) || head.length > 3 || isRule(l)) return l;
+      const counted = /^chars$/i.test(head[2] || ""),
+        count = counted && /^\d*$/.test(c.at(-1)) ? c.pop() : "0";
+      if (c.length < 3) return l;
+      return `| ${[c[0], c.slice(1).join(" | "), ...(counted ? [count] : [])].map(toCell).join(" | ")} |`;
+    })
+    .join("\n");
+}
+
+// Table rows that end with a character count get the right one.
+const fixChars = (copy) =>
+  copy.replace(
+    /^(\s*\|[^|\n]+\|\s*)((?:\\\||[^|\\\n]|\\(?!\|))+?)(\s*\|\s*)\d+(\s*\|?\s*)$/gm,
+    (_, a, words, b, c) => a + words + b + words.replace(/\\\|/g, "|").replace(/\*\*|__|`/g, "").length + c,
+  );
+
+const recount = (copy) => (/\|\s*Chars\s*\|/.test(copy) ? fixChars(wholeCells(copy)) : copy);
+
+// Swaps whole words, wherever they are except a table's field names. The first match, in any case, says how the words are
+// written; only that spelling is swapped. `hit` is that spelling, or "" when the words aren't there.
+function swapWords(text, from, to, hit = "") {
+  const edge = (c, look) => (/[\p{L}\p{N}]/u.test(c || "") ? `(?${look}[\\p{L}\\p{N}])` : ""),
+    find = new RegExp(edge(from[0], "<!") + from.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&") + edge(from.at(-1), "!"), "giu"),
+    swap = (x) =>
+      x.replace(find, (w) => {
+        hit ||= w;
+        return w === hit ? to : w;
+      });
+  const out = String(text)
+    .split(/^([ \t]*\|.*)$/m)
+    .map((part, i) => {
+      if (i % 2 === 0) return swap(part);
+      const c = mdCells(part),
+        now = /^field$/i.test(c[0]) ? c : c.map((x, k) => (k ? swap(x) : x));
+      return now.every((x, k) => x === c[k]) ? part : `| ${now.map(toCell).join(" | ")} |`;
+    });
+  return { text: out.join(""), hit };
 }
 
 const flatWords = (x) => (x && typeof x === "object" ? Object.values(x).flatMap(flatWords) : [String(x ?? "")]);
@@ -89,12 +143,24 @@ const lockedText = (job, g) => {
         : f.kind === "frames"
           ? "- Every frame shows its own headline and line, both complete and word for word."
           : `- The headline appears complete and word for word at every size, the smallest included. Wrap it, or make it smaller, until it fits. Keep it in one string constant in the code.
-${w.sub && f.key === "static" ? "- The supporting line is word for word, or left out whole where it doesn't fit. Never paraphrase, trim or shorten it." : w.sub ? "- The supporting line is word for word. Where all of it doesn't fit, use only its first complete sentence; on thin banners leave it out. Never paraphrase or trim a sentence." : "- No supporting line."}
-${w.cta ? "- The button says exactly the button words." : "- No button."}${w.eyebrow ? "" : "\n- No pill or topic label: none was approved."}${f.key === "infographic" ? "\n- Every part in points appears, complete and word for word, in order." : w.quote ? "\n- The quote and who said it appear complete and word for word." : ""}`;
+${
+  w.sub && f.key === "static"
+    ? "- The supporting line is word for word, or left out whole where it doesn't fit. Never paraphrase, trim or shorten it."
+    : w.sub ? "- The supporting line is word for word. Where all of it doesn't fit, use only its first complete sentence; on thin banners leave it out. Never paraphrase or trim a sentence." : "- No supporting line."
+}
+${w.cta ? "- The button says exactly the button words." : "- No button."}${w.eyebrow ? "" : "\n- No pill or topic label: none was approved."}${
+  f.key === "infographic"
+    ? "\n- Every part in points appears, complete and word for word, in order."
+    : w.quote ? "\n- The quote and who said it appear complete and word for word." : ""
+}`;
   return `
 THESE WORDS ARE FINAL. The team's copy says exactly this, so it overrides every rule about fitting, shortening or adding words:
 ${how}
-- No other sentences, captions, taglines or step names. Only one- to three-word labels inside a pictured screen, chart or diagram.${f.kind === "ad" ? "\n- The motion idea and storyboard in the copy below are approved too: build that scene, in pictures." : w.points?.length && f.key !== "infographic" ? " The points may appear, word for word, where there's room." : ""}
+- No other sentences, captions, taglines or step names. Only one- to three-word labels inside a pictured screen, chart or diagram.${
+  f.kind === "ad"
+    ? "\n- The motion idea and storyboard in the copy below are approved too: build that scene, in pictures."
+    : w.points?.length && f.key !== "infographic" ? " The points may appear, word for word, where there's room." : ""
+}
 `;
 };
 
@@ -252,8 +318,12 @@ async function holdWords(job, g) {
   const s = step(job, `Putting the approved words on ${groupName(g)}`),
     was = { code: G.code, concept: G.concept };
   const out = await ask(
-    `This program draws ${job.fig ? `a figure inside a Northwind ${FMT[job.fmt].label}` : `a Northwind ${FMT[job.fmt].label}`}, but its words don't match the approved copy. Fix only the words and refit the type; keep everything else.\n\n# PROBLEMS\n${bad.map((x) => "- " + x.t).join("\n")}\n\n# APPROVED WORDS\n${JSON.stringify(drawWords(job, g))}\n${lockedText(job, g)}\n${kitDoc()}\n\n# THE PROGRAM\n\`\`\`js\n${G.code}\n\`\`\`\n\nAnswer with the complete program in one \`\`\`js block.`,
-    { tier: "default", task: "hold" },
+    `This program draws ${
+      job.fig
+        ? `a figure inside a Northwind ${FMT[job.fmt].label}`
+        : `a Northwind ${FMT[job.fmt].label}`
+    }, but its words don't match the approved copy. Fix only the words and refit the type; keep everything else.\n\n# PROBLEMS\n${bad.map((x) => "- " + x.t).join("\n")}\n\n# APPROVED WORDS\n${JSON.stringify(drawWords(job, g))}\n${lockedText(job, g)}\n${kitDoc()}\n\n# THE PROGRAM\n\`\`\`js\n${G.code}\n\`\`\`\n\nAnswer with the complete program in one \`\`\`js block.`,
+    { tier: "default", task: "hold", data: { job, g, code: G.code } },
   );
   const cf = lastFence(out, ["js", "javascript", ""]);
   if (cf)
@@ -333,11 +403,42 @@ async function drawGroup(job, g, ref) {
 }
 
 function wordGaps(job) {
-  return !holdsWords(job) || FMT[job.fmt].noVisual || job.toDesign
-    ? []
-    : Object.keys(job.groups).filter(
-        (g) => !g.startsWith("fig") && (!job.groups[g].code || wordWarn(job, g).some((x) => x.hard)),
-      );
+  if (!holdsWords(job) || FMT[job.fmt].noVisual || job.toDesign) return [];
+  const behind = wordsBehind(job);
+  return Object.keys(job.groups).filter(
+    (g) => !g.startsWith("fig") && (behind || !job.groups[g].code || wordWarn(job, g).some((x) => x.hard)),
+  );
+}
+
+// The part of a piece's copy that goes on its picture, or all of it when the copy isn't split.
+function imageCopy(job, copy) {
+  const T = COPY_TABS[job.fmt];
+  return (T && copyOf(copySegs(copy, T), "image", T.image)) || copy;
+}
+
+// The last copy the picture's words were read from.
+function syncedCopy(job) {
+  for (let i = job.ver ?? -1; i >= 0; i--) {
+    const v = job.versions[i];
+    if (v?.wordsSig != null && v.wordsSig === docSig(v)) return v.copy;
+  }
+  return null;
+}
+
+// True while an edit to the image copy hasn't reached the words the picture is checked against.
+function wordsBehind(job) {
+  if (!job.wordsSig || job.wordsSig === docSig(job)) return false;
+  const was = syncedCopy(job);
+  return was != null && imageCopy(job, was) !== imageCopy(job, job.copy);
+}
+
+// Words still waiting to be drawn that the edited copy no longer has.
+function staleWords(job) {
+  const was = syncedCopy(job);
+  if (was == null) return [];
+  const old = plainCopy(imageCopy(job, was)),
+    now = plainCopy(imageCopy(job, job.copy));
+  return flatWords(visualWords(job)).filter((x) => wordKey(x) && inCopy(old, x) && !inCopy(now, x));
 }
 
 const sizesIn = (job, gs) =>
@@ -453,7 +554,9 @@ async function liftWords(job) {
   let left = bad;
   try {
     const out = await ask(
-      `The images in a Northwind ${FMT[job.fmt].label} may only use words from its approved copy. These lines aren't in it. Replace each with the copy's own words for that spot: a phrase or whole sentence copied exactly, word for word, short enough for its place. Use "" when the copy has nothing for it.\n\n# THE APPROVED COPY\n${job.copy.slice(0, 16000)}\n\n# LINES TO REPLACE\n${bad.map((x, i) => `${i}: (${x.name}) ${x.t}`).join("\n")}\n\nAnswer with one \`\`\`json block: {"<line number>":"<words copied from the copy>"}`,
+      `The images in a Northwind ${FMT[job.fmt].label} may only use words from its approved copy. These lines aren't in it. Replace each with the copy's own words for that spot: a phrase or whole sentence copied exactly, word for word, short enough for its place. Use "" when the copy has nothing for it.\n\n# THE APPROVED COPY\n${job.copy.slice(0, 16000)}\n\n# LINES TO REPLACE\n${
+        bad.map((x, i) => `${i}: (${x.name}) ${x.t}`).join("\n")
+      }\n\nAnswer with one \`\`\`json block: {"<line number>":"<words copied from the copy>"}`,
       { tier: "default", task: "lines" },
     );
     const jf = lastFence(out, ["json"]),
@@ -464,7 +567,10 @@ async function liftWords(job) {
       x.o[x.k] = n;
       return false;
     });
-  } catch {}
+  } catch (e) {
+    if (e?.code === "cancelled") throw e;
+    console.warn("Couldn't match every line on the image to the copy:", e); // What's left is dropped or flagged below.
+  }
   for (const x of left) if (x.opt) x.o[x.k] = "";
   left = left.filter((x) => !x.opt);
   if (job.brief.points) job.brief.points = job.brief.points.filter((x) => x !== "");

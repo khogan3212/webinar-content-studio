@@ -173,7 +173,9 @@ function deckBrief(job, i) {
     band: "It runs across the whole width of the slide and down to the bottom edge, under the title.",
     columns:
       cols &&
-      `It runs across the whole width of the slide between the title and ${cols.length} columns of text. Draw ${cols.length} equal parts of one picture, joined so they read as one thing from left to right. The parts are centred at ${cols.map((_, k2) => Math.round((44 + ((632 - 24 * (cols.length - 1)) / cols.length) * (k2 + 0.5) + 24 * k2) / 7.2) + "%").join(", ")} of the width, and part by part they show: ${cols.map((x) => x.name || x.rest).join("; ")}. No words at all in this picture: the words are real text right under each part.`,
+      `It runs across the whole width of the slide between the title and ${cols.length} columns of text. Draw ${cols.length} equal parts of one picture, joined so they read as one thing from left to right. The parts are centred at ${
+        cols.map((_, k2) => Math.round((44 + ((632 - 24 * (cols.length - 1)) / cols.length) * (k2 + 0.5) + 24 * k2) / 7.2) + "%").join(", ")
+      } of the width, and part by part they show: ${cols.map((x) => x.name || x.rest).join("; ")}. No words at all in this picture: the words are real text right under each part.`,
   }[p.layout];
   const edges = {
     side: "the top, right and bottom are the slide's own edges; the left is where the words start.",
@@ -183,8 +185,20 @@ function deckBrief(job, i) {
     columns: "the left and right are the slide's own edges; the top and bottom are only the edges of the picture's box.",
   }[p.layout];
   return `- WHERE THIS PICTURE GOES: slide ${at + 1} of ${n}, "${s.title}". ${where} On the slide it is ${bw} by ${bh} points, drawn here at ${k} pixels to the point.
-- THE GROUND FOR THIS SLIDE: ${DECK_GROUND[p.panel]}, to every edge.${p.panel === p.ground ? " The slide around it is the same colour, so there is no visible edge: never draw a frame or a card behind it." : ""}
-- LABELS: ${p.layout === "columns" ? "none" : `${Math.round(14 * k)} to ${Math.round(20 * k)} pixels tall. The labels quoted in the direction are the only ones allowed, in their exact wording even where the plan words them differently. Use the ones the picture needs, four at most, and leave the rest out${p.number ? `. Never the number ${p.number}: it is already on the slide` : ""}`}.
+- THE GROUND FOR THIS SLIDE: ${DECK_GROUND[p.panel]}, to every edge.${
+  p.panel === p.ground
+    ? " The slide around it is the same colour, so there is no visible edge: never draw a frame or a card behind it."
+    : ""
+}
+- LABELS: ${
+  p.layout === "columns"
+    ? "none"
+    : `${Math.round(14 * k)} to ${Math.round(20 * k)} pixels tall. The labels quoted in the direction are the only ones allowed, in their exact wording even where the plan words them differently. Use the ones the picture needs, four at most, and leave the rest out${
+      p.number
+        ? `. Never the number ${p.number}: it is already on the slide`
+        : ""
+    }`
+}.
 - EDGES: ${edges} Anything cut off at another edge looks sliced in mid air, so keep it clear of those. No safe margin is needed at the slide's own edges.
 ${p.picture ? `- THE PLAN FOR THIS PICTURE: ${p.picture}\n` : ""}- THE OTHER SLIDES, so this one belongs with them and doesn't repeat them: ${deckPlanOf(
     job,
@@ -284,7 +298,11 @@ ${JSON.stringify(
   null,
   1,
 )}
-${need.length < n ? `Plan only slide${need.length > 1 ? "s" : ""} ${need.map((i) => i + 1).join(", ")}; the others are done and stay as they are. Keep plan_now for a slide unless its new words need something else.` : redo && old.length ? `The team wants a different look from the last plan: ${old.map((p, i) => `${i + 1} ${p.layout}: ${String(p.picture || "").slice(0, 90)}`).join(" / ")}.` : ""}
+${
+  need.length < n
+    ? `Plan only slide${need.length > 1 ? "s" : ""} ${need.map((i) => i + 1).join(", ")}; the others are done and stay as they are. Keep plan_now for a slide unless its new words need something else.`
+    : redo && old.length ? `The team wants a different look from the last plan: ${old.map((p, i) => `${i + 1} ${p.layout}: ${String(p.picture || "").slice(0, 90)}`).join(" / ")}.` : ""
+}
 # FOR EACH SLIDE
 - layout: one of ${Object.keys(DECK_LAY).join(", ")}.
 - ground: the slide's own colour, "white" or "chalk" (the first and last slides are pine, picture included, whatever you say, so nothing in those two pictures is pine). panel: the colour behind the picture, "white", "chalk" or "pine" (band and columns always use the slide's ground). Give the deck a rhythm of light and dark.
@@ -342,6 +360,7 @@ Answer with JSON only: {"slides":[{"n":1,"layout":"","ground":"","panel":"","acc
 }
 
 async function deckRedraw(job, i, fresh, note) {
+  for (const k of ["urls", "blobs", "his"]) job[k] ||= {};
   const g = "fig" + i,
     f = FMT[job.fmt],
     J = { ...job, brief: { ...job.brief, headline: "", sub: "", cta: "", points: [] }, fig: job.figs[i].desc, figN: i };
@@ -359,7 +378,9 @@ async function deckRedraw(job, i, fresh, note) {
         shot = await shotOf(job, g),
         s = step(job, `Fixing the picture on slide ${deckSlot(job, i).at + 1}`);
       let code = null;
-      const prompt = `${designPrompt(f, job.req, J, g, null, true).replace(/# MAKE IT NEW[\s\S]*?(?=# HOW YOU DRAW)/, "")}\n\n# THE CURRENT PROGRAM (attached: its render)\n\`\`\`js\n${G.code}\n\`\`\`\n\n# CHANGE FROM THE CHECK OF THE FINISHED SLIDE\n${note}\nKeep everything it doesn't ask to change.\n\n# ANSWER AS A PATCH\nDon't repeat the whole program. Answer with one \`\`\`js block holding only the top-level functions and consts you change or add, each one complete from its first line (\`function name(\` or \`const NAME =\` at the start of the line) to its end. Anything you leave out stays as it is. Start the block with an updated // CONCEPT: line if the idea changed.`;
+      const prompt = `${
+        designPrompt(f, job.req, J, g, null, true).replace(/# MAKE IT NEW[\s\S]*?(?=# HOW YOU DRAW)/, "")
+      }\n\n# THE CURRENT PROGRAM (attached: its render)\n\`\`\`js\n${G.code}\n\`\`\`\n\n# CHANGE FROM THE CHECK OF THE FINISHED SLIDE\n${note}\nKeep everything it doesn't ask to change.\n\n# ANSWER AS A PATCH\nDon't repeat the whole program. Answer with one \`\`\`js block holding only the top-level functions and consts you change or add, each one complete from its first line (\`function name(\` or \`const NAME =\` at the start of the line) to its end. Anything you leave out stays as it is. Start the block with an updated // CONCEPT: line if the idea changed.`;
       for (let n = 0; n < 2 && !code; n++)
         try {
           const out = await ask(prompt, {
@@ -387,8 +408,6 @@ async function deckRedraw(job, i, fresh, note) {
       await renderGroup(J, g, true);
       done(s, "done", `Fixed the picture on slide ${deckSlot(job, i).at + 1}`);
     }
-    job.urls = J.urls || job.urls;
-    job.blobs = J.blobs || job.blobs;
     job.groups[g].slideFor = deckSig(deckSlot(job, i).p);
     return true;
   } catch (e) {
@@ -399,13 +418,12 @@ async function deckRedraw(job, i, fresh, note) {
 
 async function deckBack(job, at, kept) {
   deckPlanSet(job, at, kept.plan);
+  for (const k of ["urls", "blobs", "his"]) job[k] ||= {};
   const g = "fig" + kept.fig,
     G = (job.groups[g] ||= {});
   Object.assign(G, { sizes: kept.sizes, figDesc: kept.figDesc, slideFor: kept.slideFor, crit: kept.crit });
   const J = { ...job, fig: kept.figDesc, figN: kept.fig };
   await keepDesign(J, g, { code: kept.code, concept: kept.concept });
-  job.urls = J.urls || job.urls;
-  job.blobs = J.blobs || job.blobs;
 }
 
 const deckBlob = async (job, s) => {
@@ -453,7 +471,10 @@ Answer with a \`\`\`json block only: {"slides":[{"n":1,"score":<1-10>,"issues":[
           { images: await deckSheets(pf.map((p) => p.cv)), task: "deckreview" },
         ),
       );
-    } catch {}
+    } catch (e) {
+      if (e?.code === "cancelled") throw e;
+      console.warn("The slide check didn't come back:", e);
+    }
     if (!v?.slides) break;
     scores ||= {};
     const back = [];
@@ -675,7 +696,17 @@ async function deckAnswer(job, yes) {
 }
 
 const deckAskHtml = (t) =>
-  `<div class="note col decktight"><div class="row"><b style="flex:1;min-width:220px">Some slides have too many words. Use this shorter copy?</b><button class="btn go" data-act="deckyes">Use it and build</button><button class="btn ghost" data-act="deckno">Keep my words and build</button></div><div class="dktable">${t.slides.map((o) => `<div class="dkrow"><span class="dkn">Slide ${Number(o.no || o.n)}</span><div class="dkold">${o.was.title !== o.title ? `<p><b>${esc(o.was.title)}</b></p>` : ""}<ul>${o.was.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></div><div><p><b>${esc(o.title)}</b></p><ul>${o.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>${o.notes ? `<p class="dkadd">Added to the speaker notes: ${esc(o.notes)}</p>` : ""}</div></div>`).join("")}</div></div>`;
+  `<div class="note col decktight"><div class="row"><b style="flex:1;min-width:220px">Some slides have too many words. Use this shorter copy?</b><button class="btn go" data-act="deckyes">Use it and build</button><button class="btn ghost" data-act="deckno">Keep my words and build</button></div><div class="dktable">${
+    t.slides.map((o) => `<div class="dkrow"><span class="dkn">Slide ${Number(o.no || o.n)}</span><div class="dkold">${
+      o.was.title !== o.title
+        ? `<p><b>${esc(o.was.title)}</b></p>`
+        : ""
+    }<ul>${o.was.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></div><div><p><b>${esc(o.title)}</b></p><ul>${o.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>${
+      o.notes
+        ? `<p class="dkadd">Added to the speaker notes: ${esc(o.notes)}</p>`
+        : ""
+    }</div></div>`).join("")
+  }</div></div>`;
 
 function deckLogoDraw(x, kind, X, Y, height) {
   const L = LOGO_ENV[kind],
@@ -715,48 +746,51 @@ async function deckFor(job, logos) {
   return deckFile(L, blobs, logos || (await deckLogos()), job.title || "Slides", 30e6);
 }
 
-async function deckDownload(job) {
-  if (job.busy) return;
-  try {
-    if (deckAsk(job)) return paint();
-    if (sample && !sample.offline && deckLong(job)) {
-      job.busy = true;
-      job.busyAt = Date.now();
-      job.chartNow = "Shortening the words on the slides";
-      paint();
-      let wait = false;
-      try {
-        wait = await deckTighten(job);
-      } finally {
-        job.busy = false;
-        job.chartNow = "";
-        paint();
-      }
-      if (wait) return;
-    }
-    job.busy = true;
-    job.busyAt = Date.now();
-    try {
-      await deckPrep(job);
-    } finally {
-      job.busy = false;
-      job.chartNow = "";
-    }
-    await designFigures(job, true);
-    if (chartsLeft(job) || job.figs.some((_, i) => !deckPicOk(job, i))) {
-      paint();
-      return;
-    }
-    job.busy = true;
-    job.busyAt = Date.now();
+// True when every picture is drawn for the slide it's on, so the file can be put together as it is.
+const deckReady = async (job) => {
+  if (deckAsk(job) || chartsLeft(job) || job.figs.some((_, i) => !deckPicOk(job, i))) return false;
+  for (const s of deckSlides(job)) if (s.fig >= 0 && !(await deckBlob(job, s))) return false;
+  return true;
+};
+
+// Draws and checks whatever the slides still need, then puts the file together. Answers with {file, checked}, {wait: true}
+// when the page has a question for the person first, or {why} when it couldn't be made.
+async function deckMake(job) {
+  const phase = (text) => {
+    job.busy = !!text;
+    job.busyAt = text ? Date.now() : 0;
+    job.chartNow = text;
     paint();
+  };
+  if (job.busy) return { wait: true };
+  try {
+    if (deckAsk(job)) {
+      toast("Choose which words to use on the slides first.");
+      return { wait: true };
+    }
+    if (sample && !sample.offline && deckLong(job)) {
+      phase("Shortening the words on the slides");
+      if (await deckTighten(job)) return { wait: true };
+    }
+    phase("Planning the slides");
+    await deckPrep(job);
+    phase("");
+    await designFigures(job, true);
+    const left = job.figs.filter((_, i) => !job.groups["fig" + i]?.prog || !deckPicOk(job, i)).length;
+    if (left)
+      return {
+        why: `${left} of its ${job.figs.length} pictures ${left > 1 ? "aren't" : "isn't"} made yet${job.figErr ? ` (${job.figErr.replace(/\.$/, "")})` : ""}`,
+      };
+    phase("Putting the slides together");
     const logos = await deckLogos();
     let checked = { checked: false };
     try {
       checked = await deckReview(job, logos);
-    } catch {}
-    job.chartNow = "Putting the slides together";
-    paint();
+    } catch (e) {
+      if (e?.code === "cancelled") throw e;
+      console.warn("The finished slides weren't checked:", e);
+    }
+    phase("Putting the slides together");
     const file = await deckFor(job, logos);
     job.deckCheck = {
       at: Date.now(),
@@ -765,24 +799,24 @@ async function deckDownload(job) {
       scores: checked.scores ? deckSlides(job).map((_, i) => checked.scores[i]?.score || 0) : null,
     };
     snapshot(job, checked.checked ? "Checked every slide" : "Built the slides");
-    job.busy = false;
-    job.chartNow = "";
-    paint();
-    await save(`${slug(job.title)}.pptx`, file);
     await persist(job);
-    if (!checked.checked)
-      toast(
-        "The slides are downloaded, but the finished slides couldn't be checked this time. Look through them, or download again to check again.",
-      );
+    return { file, checked: !!checked.checked };
   } catch (e) {
-    toast(
-      `Couldn't make the slides: ${String(e?.message || sampleErr(e) || e)
-        .replace(/\.$/, "")
-        .slice(0, 140)}.`,
-    );
+    return { why: String(e?.message || sampleErr(e)).replace(/\.$/, "").slice(0, 140) };
   } finally {
-    job.busy = false;
-    job.chartNow = "";
-    paint();
+    phase("");
   }
+}
+
+async function deckDownload(job) {
+  const { file, checked, why } = await deckMake(job);
+  if (why) return toast(`Couldn't make the slides: ${why}.`);
+  if (!file) return;
+  await save(`${slug(job.title)}.pptx`, file);
+  if (checked) return;
+  toast(
+    sample.offline
+      ? "The slides are downloaded. Look through them before you present: checking finished slides needs Claude."
+      : "The slides are downloaded, but the finished slides couldn't be checked this time. Look through them, or download again to check again.",
+  );
 }

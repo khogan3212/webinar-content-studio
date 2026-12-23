@@ -5,12 +5,26 @@ const itOfKey = (job, k) => {
   return { g, z, i: Number(i), label: itemsOf(job, g).find((x) => key(x) === k)?.label || z };
 };
 
-document.addEventListener("click", async (e) => {
-  const el = e.target.closest("[data-act]");
-  if (!el || el.tagName === "FORM") return;
-  const act = el.dataset.act,
-    job = st.job;
-  if (act === "view") {
+// The copy may have changed (from the chat, say) while the edit box was open, so what was typed is merged with it. Null when
+// both changed the same line: the box stays open, and saving again keeps what was typed.
+function mergeTyped(job, typed, side) {
+  const from = job.editFrom,
+    now = side ? copyTabs(job).text[side] : job.copy;
+  if (!from || now === from.base) return typed;
+  const both = mergeEdits(from.base, typed, now);
+  if (both != null) return both;
+  from.base = now;
+  toast("The copy changed on the same line while you were editing, so nothing is saved yet. Save again to keep your version, or Cancel to keep the other.");
+  return null;
+}
+
+// What each button does, by its data-act. Handlers get the click's button, the open piece and, for buttons that act on one
+// picture, that picture.
+const CLICKS = {
+  stop() {
+    stopWork();
+  },
+  view({ job, el }) {
     if (el.dataset.v === "create" && st.job) {
       stopAll();
       st.job = null;
@@ -19,13 +33,12 @@ document.addEventListener("click", async (e) => {
       paint();
     }
     return setView(el.dataset.v);
-  }
-  if (act === "styles") {
+  },
+  styles() {
     st.stylesOpen = !st.stylesOpen;
     paint();
-    return;
-  }
-  if (act === "retry") {
+  },
+  async retry({ job }) {
     if (!job || isBusy()) return;
     const req = job.req,
       b = canResume(req) ? buildAdd({ req }) : null;
@@ -35,9 +48,8 @@ document.addEventListener("click", async (e) => {
     } finally {
       buildDone(b);
     }
-    return;
-  }
-  if (act === "tracked") {
+  },
+  tracked({ job, el }) {
     const j = st.jobs.find((y) => y.id === el.dataset.id);
     if (j) {
       stopAll();
@@ -47,80 +59,74 @@ document.addEventListener("click", async (e) => {
       drawThread();
       paint();
     }
-    return;
-  }
-  if (act === "starter") {
+  },
+  starter({ el }) {
     const t = $("#say");
     t.value = el.dataset.v;
     t.focus();
     t.setSelectionRange(t.value.length, t.value.length);
-    return;
-  }
-  if (act === "pick") {
+  },
+  pick({ el }) {
     const n = el.dataset.n;
     if (st.picked.has(n)) st.picked.delete(n);
     else st.picked.set(n, el.dataset.v);
     paint();
     drawAttached();
     syncComposer();
-    return;
-  }
-  if (act === "unpick") {
+  },
+  unpick({ el }) {
     st.picked.delete(el.dataset.n);
     paint();
     drawAttached();
     syncComposer();
-    return;
-  }
-  if (act === "pickclear") {
+  },
+  pickclear() {
     st.picked.clear();
     paint();
     drawAttached();
     syncComposer();
-    return;
-  }
-  if (act === "pickgo") {
+  },
+  pickgo() {
     $("#say").focus();
-    return;
-  }
-  if (act === "wpopen") {
+  },
+  wpopen() {
     st.wp = st.wp ? null : st.web ? { step: "web", id: st.web.id } : { step: "list" };
     drawWpick();
-    return;
-  }
-  if (act === "wpclose") {
+  },
+  wpclose() {
     st.wp = null;
     drawWpick();
-    return;
-  }
-  if (act === "wpback") {
+  },
+  wpback() {
     st.wp = { step: "list" };
     drawWpick();
-    return;
-  }
-  if (act === "wpweb") {
+  },
+  wpweb({ el }) {
     st.wp = { step: "web", id: el.dataset.id };
     drawWpick();
-    return;
-  }
-  if (act === "wpall") return setWeb({ id: st.wp.id, theme: null, moment: null });
-  if (act === "wpsample") {
+  },
+  wpall() {
+    setWeb({ id: st.wp.id, theme: null, moment: null });
+  },
+  wpsample() {
     setWeb({ id: st.wp.id, theme: null, moment: 0 });
     return attachSampleVideo();
-  }
-  if (act === "wptheme") return setWeb({ id: st.wp.id, theme: el.dataset.t, moment: null });
-  if (act === "wpmoment") return setWeb({ id: st.wp.id, theme: null, moment: Number(el.dataset.i) });
-  if (act === "styledel") {
+  },
+  wptheme({ el }) {
+    setWeb({ id: st.wp.id, theme: el.dataset.t, moment: null });
+  },
+  wpmoment({ el }) {
+    setWeb({ id: st.wp.id, theme: null, moment: Number(el.dataset.i) });
+  },
+  styledel({ el }) {
     st.styleDel = el.dataset.id;
     paint();
-    return;
-  }
-  if (act === "styledelno") {
+  },
+  styledelno() {
     st.styleDel = null;
     paint();
-    return;
-  }
-  if (act === "styledelyes") {
+  },
+  async styledelyes({ el }) {
     try {
       await db.doc(`styles/${el.dataset.id}`).delete();
     } catch {
@@ -128,21 +134,18 @@ document.addEventListener("click", async (e) => {
     }
     st.styleDel = null;
     paint();
-    return;
-  }
-  if (act === "ledit") {
+  },
+  ledit({ el }) {
     st.lessonEdit = el.dataset.id;
     st.lessonDel = null;
     drawLessons();
     $("#lessonedit")?.focus();
-    return;
-  }
-  if (act === "lcancel") {
+  },
+  lcancel() {
     st.lessonEdit = null;
     drawLessons();
-    return;
-  }
-  if (act === "lok" || act === "lno") {
+  },
+  async lok({ el, act }) {
     const l = st.lessons.find((x) => x.id === el.dataset.id);
     if (!l || !db) return;
     el.disabled = true;
@@ -154,9 +157,8 @@ document.addEventListener("click", async (e) => {
       toast("Couldn't save that. Try again.");
       el.disabled = false;
     }
-    return;
-  }
-  if (act === "lsave") {
+  },
+  async lsave({ el }) {
     const t = ($("#lessonedit")?.value || "").trim();
     if (t && db) {
       try {
@@ -167,19 +169,16 @@ document.addEventListener("click", async (e) => {
     }
     st.lessonEdit = null;
     drawLessons();
-    return;
-  }
-  if (act === "ldel") {
+  },
+  ldel({ el }) {
     st.lessonDel = el.dataset.id;
     drawLessons();
-    return;
-  }
-  if (act === "ldelno") {
+  },
+  ldelno() {
     st.lessonDel = null;
     drawLessons();
-    return;
-  }
-  if (act === "ldelyes") {
+  },
+  async ldelyes({ el }) {
     try {
       await db.doc(`lessons/${el.dataset.id}`).delete();
     } catch {
@@ -187,9 +186,8 @@ document.addEventListener("click", async (e) => {
     }
     st.lessonDel = null;
     drawLessons();
-    return;
-  }
-  if (act === "ladd") {
+  },
+  async ladd() {
     const t = ($("#lessonnew")?.value || "").trim();
     if (t.length < 6 || !db) return;
     try {
@@ -203,18 +201,16 @@ document.addEventListener("click", async (e) => {
     $("#lessonnew").value = "";
     $("#lessonnew").blur();
     drawLessons();
-    return;
-  }
-  if (act === "tpl") {
+  },
+  tpl({ job, el }) {
     if (job) {
       const u = ($("#tplurl")?.value || "").trim();
       if (isUrl(u)) job.req.url = u;
       job.tpl = { template: el.dataset.t, ground: el.dataset.g };
       paint();
     }
-    return;
-  }
-  if (act === "cliplook") {
+  },
+  cliplook({ job, el, k }) {
     if (job && !job.busy) {
       const u = ($("#tplurl")?.value || "").trim();
       if (isUrl(u)) job.req.url = u;
@@ -224,9 +220,8 @@ document.addEventListener("click", async (e) => {
       paint();
       if (job.finished) clipThumb(job).then(() => persist(job));
     }
-    return;
-  }
-  if (act === "cliplayout" || act === "clipcam") {
+  },
+  cliplayout({ job, el, act }) {
     if (job && !job.busy) {
       const u = ($("#tplurl")?.value || "").trim();
       if (isUrl(u)) job.req.url = u;
@@ -236,9 +231,8 @@ document.addEventListener("click", async (e) => {
       job.tplFrame = null;
       paint();
     }
-    return;
-  }
-  if (act === "coverp") {
+  },
+  coverp({ job, el }) {
     if (job) {
       const u = ($("#tplurl")?.value || "").trim();
       if (isUrl(u)) job.req.url = u;
@@ -247,9 +241,8 @@ document.addEventListener("click", async (e) => {
       job.tplFrame = null;
       paint();
     }
-    return;
-  }
-  if (act === "tplrec") {
+  },
+  tplrec({ job, el }) {
     if (!job) return;
     const u = ($("#tplurl")?.value || "").trim();
     if (!isUrl(u)) {
@@ -261,40 +254,33 @@ document.addEventListener("click", async (e) => {
     if (/regist|sign-?up/i.test(u))
       toast("Heads up: that link looks like a registration page. Clips should send people to the recording.");
     recordTpl(job, el);
-    return;
-  }
-  if (act === "slidego") {
+  },
+  slidego({ job, el }) {
     if (job) {
       const its = slideItems(job);
       slideTo(job, slideIx(job, its) + Number(el.dataset.d));
     }
-    return;
-  }
-  if (act === "slidepick") {
+  },
+  slidepick({ job, el }) {
     if (job) slideTo(job, Number(el.dataset.i));
-    return;
-  }
-  if (act === "design") {
+  },
+  async design({ job }) {
     if (isBusy()) return toast("One moment: your last message is still being handled.");
     if (job) {
       if (job.editCopy) return toast("Save or cancel your edit first.");
       await designApproved(job);
     }
-    return;
-  }
-  if (act === "adfix") {
+  },
+  async adfix({ job }) {
     if (job && !isBusy()) await updateAd(job);
-    return;
-  }
-  if (act === "deckpptx") {
+  },
+  async deckpptx({ job }) {
     if (job && !job.busy) await deckDownload(job);
-    return;
-  }
-  if (act === "deckyes" || act === "deckno") {
+  },
+  async deckyes({ job, act }) {
     if (job && !job.busy) await deckAnswer(job, act === "deckyes");
-    return;
-  }
-  if (act === "docbuild") {
+  },
+  async docbuild({ job }) {
     if (!job || job.busy) return;
     job.busy = true;
     paint();
@@ -302,111 +288,93 @@ document.addEventListener("click", async (e) => {
     job.busy = false;
     paint();
     if (ok) await persist(job);
-    return;
-  }
-  if (act === "docpdf" || act === "docpng") {
+  },
+  async docpdf({ job, act }) {
     if (!job?.doc) return;
     const w = act === "docpdf" ? "pdf" : "png",
       b = await docFile(job, w);
     if (b) await save(`${job.doc.fname}.${w}`, b);
     else toast("Build it again to download it.");
-    return;
-  }
-  if (act === "unweb") {
+  },
+  unweb() {
     st.web = null;
     drawAttached();
     syncComposer();
-    return;
-  }
-  if (act === "kind") {
+  },
+  kind({ el }) {
     st.kind = el.dataset.v;
     drawComps();
-    return;
-  }
-  if (act === "libby") {
+  },
+  libby({ el }) {
     st.libBy = el.dataset.v;
     drawLib();
-    return;
-  }
-  if (act === "libfmt") {
+  },
+  libfmt({ el }) {
     st.libFmt = el.dataset.v;
     drawLib();
-    return;
-  }
-  if (act === "comp") {
+  },
+  comp({ el }) {
     st.comp = el.dataset.n;
     st.compErr = "";
     drawComps();
     window.scrollTo?.(0, 0);
     $("#comps")?.scrollIntoView?.({ block: "start" });
-    return;
-  }
-  if (act === "cliptpl") {
+  },
+  cliptpl({ el, k }) {
     st.clipTpl = el.dataset.k;
     drawComps();
     window.scrollTo?.(0, 0);
     $("#comps")?.scrollIntoView?.({ block: "start" });
-    return;
-  }
-  if (act === "cliptplback") {
+  },
+  cliptplback() {
     st.clipTpl = null;
     drawComps();
-    return;
-  }
-  if (act === "compback") {
+  },
+  compback() {
     st.comp = null;
     st.compErr = "";
     drawComps();
-    return;
-  }
-  if (act === "compbg") {
+  },
+  compbg({ el }) {
     st.compBg = el.dataset.v;
     drawComps();
-    return;
-  }
-  if (act === "compreplay") {
+  },
+  compreplay() {
     const c = allComps().find((x) => x.name === st.comp);
     if (c) previewComp(c);
-    return;
-  }
-  if (act === "compask") {
+  },
+  compask() {
     const t = $("#compask").value.trim();
     if (!t) return $("#compask").focus();
     changeComp("ask", t);
-    return;
-  }
-  if (act === "compsave") {
+  },
+  compsave() {
     changeComp("code", $("#compcode").value);
-    return;
-  }
-  if (act === "compuse") {
+  },
+  compuse({ el }) {
     changeComp("use", Number(el.dataset.i));
-    return;
-  }
-  if (act === "compcopy") {
+  },
+  async compcopy() {
     try {
       await navigator.clipboard.writeText($("#compcode").value);
       toast("Copied.");
     } catch {
       toast("Copy didn't work here; select the code instead.");
     }
-    return;
-  }
-  if (act === "compnew") {
+  },
+  compnew() {
     setView("create");
     const t = $("#say");
     t.value = "Build a component for ";
     t.focus();
     t.setSelectionRange(t.value.length, t.value.length);
-    return;
-  }
-  if (act === "unattach") {
+  },
+  unattach({ el }) {
     const f = st.pending.splice(Number(el.dataset.i), 1)[0];
     if (f?.thumb) URL.revokeObjectURL(f.thumb);
     drawThread();
-    return;
-  }
-  if (act === "job") {
+  },
+  job({ job, el }) {
     const j = st.jobs.find((x) => x.id === el.dataset.id);
     if (j) {
       stopAll();
@@ -414,19 +382,22 @@ document.addEventListener("click", async (e) => {
       paint();
       drawThread();
     }
-    return;
-  }
-  if (act === "zclose") return $("#zoom").close();
-  if (act === "open") return openSaved(el.dataset.id);
-  if (act === "del") {
+  },
+  zclose() {
+    $("#zoom").close();
+  },
+  open({ el }) {
+    openSaved(el.dataset.id);
+  },
+  del({ el }) {
     st.confirm = el.dataset.id;
     return drawLib();
-  }
-  if (act === "delno") {
+  },
+  delno() {
     st.confirm = null;
     return drawLib();
-  }
-  if (act === "delyes") {
+  },
+  async delyes({ el }) {
     const id = el.dataset.id;
     try {
       await dbTry(() => db.doc(`creations/${id}`).delete());
@@ -446,181 +417,181 @@ document.addEventListener("click", async (e) => {
     }
     st.confirm = null;
     return drawLib();
-  }
-  if (!job) return;
+  },
+  new({ job }) {
+    stopAll();
+    st.job = null;
+    paint();
+    drawThread();
+    $("#say").focus();
+  },
+  zoom({ job, k, it }) {
+    const d = $("#zoom");
+    $("#zoomt").textContent = it.label;
+    $("#zoomi").replaceChildren(Object.assign(document.createElement("img"), { src: job.urls[k], alt: it.label }));
+    d.showModal();
+  },
+  async png({ job, k, base }) {
+    const b = await blobOf(job, k);
+    if (b) save(`${base}.png`, b);
+  },
+  async png2({ job, it, base }) {
+    try {
+      save(`${base}@2x.png`, await exportPng2x(job, it));
+    } catch (er) {
+      toast(String(er.message || er));
+    }
+  },
+  async svg({ job, it, base }) {
+    const b = await exportSvg(job, it);
+    if (b) save(`${base}.svg`, b);
+  },
+  async h5({ job, it, base }) {
+    try {
+      save(`${base}-html5.zip`, await html5Zip(job, it.g, it.z));
+    } catch (er) {
+      toast("Couldn't build the HTML5 zip: " + String(er.message || er));
+    }
+  },
+  async play({ job, el, act, k, it, G, base }) {
+    if (!G?.prog) return;
+    const host = document.getElementById("pf-" + k);
+    if (!host) return;
+    const img = host.querySelector("img"),
+      cv = document.createElement("canvas");
+    cv.style.width = (img?.width || host.clientWidth) + "px";
+    cv.style.height = (img?.height || host.clientHeight) + "px";
+    host.replaceChildren(cv);
+    host.dataset.own = "";
+    el.disabled = true;
+    const old = el.textContent;
+    el.textContent = act === "mp4" ? "Recording…" : "Playing…";
+    try {
+      const blob = await play(job, it, cv, act === "mp4");
+      if (blob && act === "mp4") {
+        job.recSig = vidSig(job);
+        persist(job).catch((e) => toast(`The video is made, but the piece didn't save: ${sampleErr(e)}`));
+      }
+      if (blob) save(`${base}.${blob.type.includes("mp4") ? "mp4" : "webm"}`, blob);
+    } catch (er) {
+      toast("Couldn't play it: " + String(er.message || er).slice(0, 120));
+    }
+    delete host.dataset.own;
+    el.disabled = false;
+    el.textContent = old;
+    if (!job.busy) paint();
+  },
+  all({ job }) {
+    downloadAll(job);
+  },
+  docx({ job }) {
+    docExport(job);
+  },
+  mdx({ job }) {
+    save(`${slug(job.title)}.md`, new Blob([job.copy], { type: "text/markdown" }));
+  },
+  async copy({ job, el }) {
+    const tb = el.closest("#copybox") && copyTabs(job);
+    try {
+      await navigator.clipboard.writeText(tb ? tb.text[tb.open] : job.copy);
+      toast(tb ? `Copied the ${tb[tb.open].toLowerCase()}.` : "Copied.");
+    } catch {
+      toast("Copy didn't work here; select the text instead.");
+    }
+  },
+  async gdoc({ job }) {
+    toast(
+      (await copyRich(job))
+        ? "Copied. Paste it into a document and the headings come with it."
+        : "Copy didn't work here. Use Download the text (HTML) in the \u22ef menu instead.",
+    );
+  },
+  copytab({ job, el }) {
+    job.copyTab = el.dataset.tab;
+    paintCopy(job);
+    $("#ctab-" + job.copyTab)?.focus();
+  },
+  copyedit({ job, el }) {
+    const tabs = copyTabs(job),
+      part = tabs && ["promo", "image"].includes(el.dataset.part) ? el.dataset.part : "",
+      text = part ? tabs.text[part] : job.copy;
+    job.editCopy = part || "all";
+    job.editFrom = { id: Date.now(), text, base: text };
+    paintCopy(job);
+    $("#copyedit")?.focus();
+  },
+  copycancel({ job }) {
+    job.editCopy = false;
+    paintCopy(job);
+  },
+  async copysave({ job }) {
+    const side = copyTabs(job) && ["promo", "image"].includes(job.editCopy) ? job.editCopy : "",
+      promoOnly = side === "promo",
+      same = job.wordsSig === docSig(job),
+      was = job.copy,
+      typed = mergeTyped(job, $("#copyedit").value, side);
+    if (typed == null) return;
+    if (side !== "image" || (typed.trim() && typed.trim() !== copyTabs(job).text.image))
+      job.copy = recount(side ? setSide(job, typed, side) : typed);
+    job.editCopy = false;
+    const drawn = Object.keys(job.groups).some((g) => !g.startsWith("fig"));
+    if (promoOnly) {
+      if (same) job.wordsSig = docSig(job);
+    } else if (!job.busy && (job.toDesign || (job.wordsSig && was !== job.copy && drawn))) {
+      job.busy = true;
+      job.busyAt = Date.now();
+      paintCopy(job);
+      paint();
+      try {
+        await syncWords(job, !job.toDesign);
+        if (!job.toDesign && wholeOf(job)) await clipThumb(job);
+      } catch (e) {
+        const why = e?.code === "words" ? ` ${e.message}` : "";
+        if (job.toDesign) toast(`Saved. I'll match the ad to your edits when you approve it.${why}`);
+        else say("ai", `Your copy is saved, but the ${pieceNoun(job)} itself doesn't have your edits yet.${why || ` ${sampleErr(e)}`}`, job);
+      }
+      job.busy = false;
+      if (!job.toDesign) job.gaps = wordGaps(job);
+    }
+    snapshot(job, "Edited the copy");
+    paintCopy(job);
+    paint();
+    persist(job);
+  },
+  ver({ job, el }) {
+    restore(job, Number(el.dataset.i));
+  },
+  style({ job, el }) {
+    switchStyle(job, el.dataset.style);
+  },
+  mkhouse({ job }) {
+    makeHouse(job);
+  },
+  figs({ job }) {
+    designFigures(job);
+  },
+};
+CLICKS.lno = CLICKS.lok;
+CLICKS.clipcam = CLICKS.cliplayout;
+CLICKS.deckno = CLICKS.deckyes;
+CLICKS.docpng = CLICKS.docpdf;
+CLICKS.mp4 = CLICKS.play;
+
+// These act on the open piece, so without one there is nothing to do.
+const NEEDS_JOB = new Set(["new", "zoom", "png", "png2", "svg", "h5", "play", "mp4", "all", "docx", "mdx", "copy", "gdoc", "copytab", "copyedit", "copycancel", "copysave", "ver", "style", "mkhouse", "figs"]);
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el || el.tagName === "FORM") return;
+  if (el.dataset.act !== "stop") stopReset();
+  const act = el.dataset.act,
+    job = st.job;
+  if (!Object.hasOwn(CLICKS, act) || (!job && NEEDS_JOB.has(act))) return;
   const k = el.dataset.k,
-    it = k ? itOfKey(job, k) : null,
-    G = it ? job.groups[it.g] : null;
-  const base = it ? fileBase(job, it) : slug(job.title);
-  switch (act) {
-    case "new":
-      stopAll();
-      st.job = null;
-      paint();
-      drawThread();
-      $("#say").focus();
-      break;
-    case "zoom": {
-      const d = $("#zoom");
-      $("#zoomt").textContent = it.label;
-      $("#zoomi").replaceChildren(Object.assign(document.createElement("img"), { src: job.urls[k], alt: it.label }));
-      d.showModal();
-      break;
-    }
-    case "png": {
-      const b = await blobOf(job, k);
-      if (b) save(`${base}.png`, b);
-      break;
-    }
-    case "png2":
-      try {
-        save(`${base}@2x.png`, await exportPng2x(job, it));
-      } catch (er) {
-        toast(String(er.message || er));
-      }
-      break;
-    case "svg": {
-      const b = await exportSvg(job, it);
-      if (b) save(`${base}.svg`, b);
-      break;
-    }
-    case "h5":
-      try {
-        save(`${base}-html5.zip`, await html5Zip(job, it.g, it.z));
-      } catch (er) {
-        toast("Couldn't build the HTML5 zip: " + String(er.message || er));
-      }
-      break;
-    case "play":
-    case "mp4": {
-      if (!G?.prog) break;
-      const host = document.getElementById("pf-" + k);
-      if (!host) break;
-      const img = host.querySelector("img"),
-        cv = document.createElement("canvas");
-      cv.style.width = (img?.width || host.clientWidth) + "px";
-      cv.style.height = (img?.height || host.clientHeight) + "px";
-      host.replaceChildren(cv);
-      host.dataset.own = "";
-      el.disabled = true;
-      const old = el.textContent;
-      el.textContent = act === "mp4" ? "Recording…" : "Playing…";
-      try {
-        const blob = await play(job, it, cv, act === "mp4");
-        if (blob && act === "mp4") {
-          job.recSig = vidSig(job);
-          persist(job).catch(() => {});
-        }
-        if (blob) save(`${base}.${blob.type.includes("mp4") ? "mp4" : "webm"}`, blob);
-      } catch (er) {
-        toast("Couldn't play it: " + String(er.message || er).slice(0, 120));
-      }
-      delete host.dataset.own;
-      el.disabled = false;
-      el.textContent = old;
-      if (!job.busy) paint();
-      break;
-    }
-    case "all":
-      downloadAll(job);
-      break;
-    case "docx":
-      docExport(job);
-      break;
-    case "mdx":
-      save(`${slug(job.title)}.md`, new Blob([job.copy], { type: "text/markdown" }));
-      break;
-    case "copy": {
-      const tb = el.closest("#copybox") && copyTabs(job);
-      try {
-        await navigator.clipboard.writeText(tb ? tb.text[tb.open] : job.copy);
-        toast(tb ? `Copied the ${tb[tb.open].toLowerCase()}.` : "Copied.");
-      } catch {
-        toast("Copy didn't work here; select the text instead.");
-      }
-      break;
-    }
-    case "gdoc":
-      toast(
-        (await copyRich(job))
-          ? "Copied. Paste it into a document and the headings come with it."
-          : "Copy didn't work here. Use Download the text (HTML) in the \u22ef menu instead.",
-      );
-      break;
-    case "copytab":
-      job.copyTab = el.dataset.tab;
-      paintCopy(job);
-      $("#ctab-" + job.copyTab)?.focus();
-      break;
-    case "copyedit":
-      job.editCopy = el.dataset.part || "all";
-      paintCopy(job);
-      $("#copyedit")?.focus();
-      break;
-    case "copycancel":
-      job.editCopy = false;
-      paintCopy(job);
-      break;
-    case "copysave": {
-      const side = copyTabs(job) && ["promo", "image"].includes(job.editCopy) ? job.editCopy : "",
-        promoOnly = side === "promo",
-        same = job.wordsSig === docSig(job),
-        copy0 = job.copy;
-      const typed = $("#copyedit").value;
-      if (side !== "image" || (typed.trim() && typed.trim() !== copyTabs(job).text.image))
-        job.copy = side ? setSide(job, typed, side) : typed;
-      job.editCopy = false;
-      const same0 = copy0 === job.copy;
-      if (job.toDesign && !job.busy) {
-        if (promoOnly) {
-          if (same) job.wordsSig = docSig(job);
-        } else {
-          job.busy = true;
-          job.busyAt = Date.now();
-          paintCopy(job);
-          paint();
-          try {
-            await syncWords(job);
-          } catch {
-            toast("Saved. I'll match the ad to your edits when you approve it.");
-          }
-          job.busy = false;
-        }
-      } else if (promoOnly) {
-        if (same) job.wordsSig = docSig(job);
-      } else if (!job.busy && job.wordsSig && !same0 && Object.keys(job.groups).some((g) => !g.startsWith("fig"))) {
-        job.busy = true;
-        job.busyAt = Date.now();
-        paintCopy(job);
-        paint();
-        try {
-          await syncWords(job, true);
-          if (wholeOf(job)) await clipThumb(job);
-        } catch {
-          toast(`Saved. The ${pieceNoun(job)} itself doesn't have your edits yet.`);
-        }
-        job.busy = false;
-        job.gaps = wordGaps(job);
-      }
-      snapshot(job, "Edited the copy");
-      paintCopy(job);
-      paint();
-      persist(job);
-      break;
-    }
-    case "ver":
-      restore(job, Number(el.dataset.i));
-      break;
-    case "style":
-      switchStyle(job, el.dataset.style);
-      break;
-    case "mkhouse":
-      makeHouse(job);
-      break;
-    case "figs":
-      designFigures(job);
-      break;
-  }
+    it = k && NEEDS_JOB.has(act) ? itOfKey(job, k) : null,
+    G = it ? job.groups[it.g] : null,
+    base = it ? fileBase(job, it) : slug(job?.title);
+  return CLICKS[act]({ el, act, job, k, it, G, base });
 });
 
 document.addEventListener("submit", (e) => {
@@ -798,7 +769,9 @@ paint();
     if (v) {
       try {
         uid = await v.id();
-      } catch {}
+      } catch (e) {
+        console.warn("No user id, so unfinished pieces won't resume after a reload:", e);
+      }
     }
   });
   use("db").then((v) => {
@@ -824,6 +797,7 @@ paint();
                 .catch(() => {});
           }
           if (st.view === "library") drawLib();
+          st.libRead = true;
           resumeBuilds();
         },
         () => {},
@@ -907,11 +881,13 @@ paint();
   try {
     const lim = sample?.limits ? await sample.limits() : null;
     canImages = !!lim?.images;
-  } catch {}
+  } catch (e) {
+    console.warn("Couldn't read the model's limits, so pictures won't be sent for checking:", e);
+  }
   drawThread();
   paint();
   for (let i = 0; i < 20 && !resumeBuilds.ran; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    if (st.lib.length || i > 8) resumeBuilds();
+    if (st.libRead || i > 8) resumeBuilds();
+    else await sleep(500);
   }
 })();

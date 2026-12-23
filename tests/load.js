@@ -20,6 +20,7 @@ exports.studio = () => {
     clearTimeout,
     setInterval: none,
     URL,
+    AbortController,
     Blob,
     TextEncoder,
     structuredClone,

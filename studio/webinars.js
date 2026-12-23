@@ -133,7 +133,11 @@ function webSource(alone) {
     t
       ? `\nTHE TEAMMATE PICKED THIS THEME. Build the piece around it:\n${th(t)}`
       : m
-        ? `\nTHE TEAMMATE PICKED THIS CLIP MOMENT. Build the piece around it:\n### ${m.title}\nHook: ${m.hook}\nSpeaker: ${m.speaker}${m.start ? `\nIn the recording: ${m.start} to ${m.end}` : "\nIn and out points aren't set yet."}`
+        ? `\nTHE TEAMMATE PICKED THIS CLIP MOMENT. Build the piece around it:\n### ${m.title}\nHook: ${m.hook}\nSpeaker: ${m.speaker}${
+          m.start
+            ? `\nIn the recording: ${m.start} to ${m.end}`
+            : "\nIn and out points aren't set yet."
+        }`
         : "\nNo single theme picked: choose the strongest theme below for the request.",
     `\n### All themes in this webinar\n${(w.themes || [])
       .map((x) => (x === t ? "" : th(x)))
@@ -152,12 +156,22 @@ function drawWpick() {
   }
   el.hidden = false;
   const head = (title, back) =>
-    `<div class="wp-head">${back ? `<button type="button" class="ic sm" data-act="wpback" aria-label="Back to webinars">‹</button>` : ""}<b>${esc(title)}</b><button type="button" class="ic sm" data-act="wpclose" aria-label="Close the webinar picker">×</button></div>`;
+    `<div class="wp-head">${
+      back
+        ? `<button type="button" class="ic sm" data-act="wpback" aria-label="Back to webinars">‹</button>`
+        : ""
+    }<b>${esc(title)}</b><button type="button" class="ic sm" data-act="wpclose" aria-label="Close the webinar picker">×</button></div>`;
   if (st.wp.step === "list") {
     el.innerHTML =
       head("Pick a webinar") +
       (st.webs.length
-        ? `<div class="wp-list">${st.webs.map((w) => `<button type="button" class="wp-row" data-act="wpweb" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span>${esc(w.speakers || "")} · ${(w.themes || []).length} themes${(w.moments || []).length ? ` · ${w.moments.length} clip moments` : ""}</span></button>`).join("")}</div>`
+        ? `<div class="wp-list">${
+          st.webs.map((w) => `<button type="button" class="wp-row" data-act="wpweb" data-id="${esc(w.id)}"><b>${esc(w.title)}</b><span>${esc(w.speakers || "")} · ${(w.themes || []).length} themes${
+            (w.moments || []).length
+              ? ` · ${w.moments.length} clip moments`
+              : ""
+          }</span></button>`).join("")
+        }</div>`
         : `<p class="hint">${db ? "No webinars yet. Add one with a transcript." : "The webinar library isn't available in this browser."}</p>`);
     return;
   }
@@ -169,8 +183,20 @@ function drawWpick() {
   el.innerHTML =
     head(w.title, true) +
     `<div class="wp-list"><button type="button" class="wp-row" data-act="wpall"><b>The whole webinar</b><span>Claude picks the strongest theme for what you ask</span></button>
-    <div class="wp-sec">Content themes</div>${(w.themes || []).map((t) => `<button type="button" class="wp-row" data-act="wptheme" data-t="${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.type || "")}${t.hook ? ` · ${esc(t.hook.slice(0, 90))}` : ""}</span></button>`).join("")}
-    ${(w.moments || []).length ? `<div class="wp-sec">Clip moments</div>${w.id === SAMPLE_WEBINAR.id ? `<button type="button" class="wp-row" data-act="wpsample"><b>Attach the sample recording</b><span>Films a 16-second drawn conversation in this tab, with captions</span></button>` : ""}${w.moments.map((m, i) => `<button type="button" class="wp-row" data-act="wpmoment" data-i="${i}"><b>${esc(m.title)}</b><span>${m.start ? `${esc(m.start)}–${esc(m.end)} · ` : ""}${esc((m.hook || "").slice(0, 90))}</span></button>`).join("")}` : ""}</div>`;
+    <div class="wp-sec">Content themes</div>${
+      (w.themes || []).map((t) => `<button type="button" class="wp-row" data-act="wptheme" data-t="${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.type || "")}${t.hook ? ` · ${esc(t.hook.slice(0, 90))}` : ""}</span></button>`).join("")
+    }
+    ${
+      (w.moments || []).length
+        ? `<div class="wp-sec">Clip moments</div>${
+          w.id === SAMPLE_WEBINAR.id
+            ? `<button type="button" class="wp-row" data-act="wpsample"><b>Attach the sample recording</b><span>Films a 16-second drawn conversation in this tab, with captions</span></button>`
+            : ""
+        }${
+          w.moments.map((m, i) => `<button type="button" class="wp-row" data-act="wpmoment" data-i="${i}"><b>${esc(m.title)}</b><span>${m.start ? `${esc(m.start)}–${esc(m.end)} · ` : ""}${esc((m.hook || "").slice(0, 90))}</span></button>`).join("")
+        }`
+        : ""
+    }</div>`;
 }
 
 function setWeb(v) {
@@ -227,7 +253,9 @@ async function ingest(files) {
           const a = await assets.upload(f.blob);
           url = a.url;
           kept = true;
-        } catch {}
+        } catch {
+          toast(`${f.name} works in this tab, but it couldn't be stored, so it won't be here after a reload.`);
+        }
       }
       st.uploads.push({ desc: `Uploaded image: ${f.name}`, url, blob: f.blob, kept });
       fresh.push({ n: allPhotos().length - 1, blob: f.blob, name: f.name });
