@@ -19,6 +19,17 @@ exports.chromePath = () =>
 
 const sleep = (exports.sleep = (ms) => new Promise((r) => setTimeout(r, ms)));
 
+// Chrome's helper processes can keep writing for a moment after it exits. A leftover temporary folder is not a failure.
+const removeProfile = async (dir) => {
+  for (let i = 0; i < 20; i++) {
+    try {
+      return fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+};
+
 const until = (exports.until = async (what, check, seconds = 30) => {
   const end = Date.now() + seconds * 1000;
   for (;;) {
@@ -191,7 +202,7 @@ exports.launch = async () => {
     const gone = new Promise((r) => proc.on("exit", r));
     proc.kill();
     await gone;
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await removeProfile(dir);
   };
   return { open, close };
 };
