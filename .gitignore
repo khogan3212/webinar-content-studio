@@ -1,0 +1,22 @@
+# secrets
+.env
+.env.*
+*.key
+*.pem
+token*.json
+credentials*
+# python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# recordings and cut clips
+clips/
+*.mp4
+*.mov
+*.webm
+*.part
+# local
+node_modules/
+.DS_Store

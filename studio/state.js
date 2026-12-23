@@ -1,0 +1,45 @@
+/* What the page knows right now. */
+
+const st = {
+  lessonRevs: [],
+  thread: [],
+  pending: [],
+  docs: [],
+  uploads: [],
+  clip: { file: null, url: "", dur: 0, cues: [] },
+  job: null,
+  jobs: [],
+  lib: [],
+  comps: [],
+  names: {},
+  view: "create",
+  talking: false,
+  queue: [],
+  draining: false,
+  picked: new Map(),
+  kind: "all",
+  comp: null,
+  compBg: "pine",
+  compBusy: "",
+  compErr: "",
+  libBy: "all",
+  libFmt: "all",
+  webs: [],
+  web: null,
+  wp: null,
+  styles: [],
+  styleDel: null,
+  lessons: [],
+  lessonEdit: null,
+  lessonDel: null,
+};
+
+let sample = null,
+  dl = null,
+  db = null,
+  user = null,
+  assets = null,
+  uid = null,
+  canImages = false;
+
+const photoBitmaps = [];
